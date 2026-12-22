@@ -239,6 +239,14 @@
       display: block;
       flex: 1;
     }
+    #study {
+      margin: 10px 0;
+      line-height: 1.55;
+    }
+    #study small {
+      display: block;
+      margin-left: 21px;
+    }
     select,
     input[type="number"] {
       display: block;
@@ -385,6 +393,11 @@
           ><span id="modelLabel">电脑对手</span
           ><select id="model"></select
         ></label>
+        <label id="study" hidden>
+          <input id="volunteer" type="checkbox" autocomplete="off" />
+          我本人下棋，愿意参加本局棋力评估
+          <small>保存匿名浏览器编号、执棋方和先后手。完局后保存双方布阵、走法和结果，仅用于改进与评估 AI，棋谱不公开。</small>
+        </label>
         <div class="row" id="play">
           <button id="new">重新布阵</button><button id="begin" class="primary">确认开局</button>
           <button id="sync" class="primary" hidden>重新同步</button>
@@ -629,6 +642,7 @@
         " · " +
         (watching ? "回看本局" : reviewing ? "棋谱复盘" : $("model").selectedOptions[0].text);
       $("begin").hidden = !s.setup;
+      $("study").hidden = reviewing || watching || !s.setup || $("model").value === "rule";
       $("watch").hidden = reviewing || watching || !s.result || !s.opening;
       $("new").textContent = s.setup ? "重新布阵" : "新对局";
       $("fullBox").hidden = !(reviewing || watching || s.result);
@@ -641,7 +655,9 @@
         : reviewing
         ? "标记为 ● 的是实战走法。概率按行动前可见信息计算。"
         : "点击己子，再点击绿色边框内的目标位置。";
-      $("notice").textContent = "金点表示该暗子移动过。点击暗子可查看可能的身份。";
+      $("notice").textContent = s.record_error
+        ? "本局未能记录，仍可正常对局和回看。"
+        : "金点表示该暗子移动过。点击暗子可查看可能的身份。";
       $("quiet").textContent = "无交战 " + s.quiet + " / 70 手";
       renderHistory(s.events);
       $("analysis").hidden = !reviewing;
@@ -715,7 +731,7 @@
     function setBusy(value) {
       busy = value;
       $("board").setAttribute("aria-busy", String(value));
-      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch"])
+      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch", "volunteer"])
         $(id).disabled = value;
       $("review").disabled = value || watching || needsSync || !$("exp").options.length;
       $("sync").hidden = !needsSync;
@@ -739,6 +755,7 @@
       const write = ["swap", "move", "begin"].includes(op);
       if (op === "new") {
         $("full").checked = false;
+        $("volunteer").checked = false;
         $("notice").textContent = "正在布阵…";
       }
       if (extra.action) previewAction(extra.action);
@@ -927,7 +944,23 @@
       }
     };
     $("new").onclick = () => request("new");
-    $("begin").onclick = () => request("begin");
+    $("begin").onclick = () => {
+      if ($("study").hidden || !$("volunteer").checked) return request("begin");
+      // Create a browser code only after explicit consent. Never reuse a match token.
+      const key = "junqi-volunteer";
+      try {
+        let participant = window.localStorage.getItem(key);
+        if (!/^[a-f0-9]{32}$/.test(participant)) {
+          const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+          participant = Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+          window.localStorage.setItem(key, participant);
+        }
+        return request("begin", { volunteer: true, participant });
+      } catch {
+        $("volunteer").checked = false;
+        showError("无法保存匿名编号。再次确认可直接开局，不参加评估。");
+      }
+    };
     $("sync").onclick = () => request("show");
     $("watch").onclick = () => watch(true);
     $("finish").onclick = () => watch(false);
@@ -961,7 +994,7 @@
       .then((data) => {
         names = data.pieces;
         for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
-        const preferred = ["TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
+        const preferred = ["TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
           data.models.includes(id)
         );
         if (preferred) $("model").value = preferred;

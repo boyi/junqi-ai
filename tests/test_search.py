@@ -22,10 +22,10 @@ from junqi.training.storage import records
 from junqi.web.service import BUNDLED, Service
 
 
-@pytest.fixture(scope="module")
-def actor():
+@pytest.fixture(scope="module", params=["TACTIC-005", "TACTIC-006"])
+def actor(request):
     torch.set_num_threads(1)
-    return load_actor(BUNDLED["TACTIC-005"])
+    return load_actor(BUNDLED[request.param])
 
 
 def test_combat_and_railroad_constraints():

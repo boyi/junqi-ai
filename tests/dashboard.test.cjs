@@ -108,7 +108,27 @@ test("unknown logs open a normal game with the preferred available model", async
   assert.equal(el("model").value, "TACTIC-003");
 });
 
-test("005 is preferred on new games while older models remain selectable", async (t) => {
+test("006 defaults to private play and consent applies to one game only", async (t) => {
+  const { el, requests, respond, base } = await page(t, {
+    models: ["TACTIC-005", "TACTIC-006", "rule"],
+  });
+  assert.equal(el("model").value, "TACTIC-006");
+  assert.equal(el("volunteer").checked, false);
+  el("volunteer").checked = true;
+  el("begin").click();
+  assert.equal(requests[0].data.volunteer, true);
+  assert.match(requests[0].data.participant, /^[0-9a-f]{32}$/);
+  await respond("begin", { ...base, setup: false });
+  assert.equal(el("study").hidden, true);
+  el("new").click();
+  await respond("new", base);
+  assert.equal(el("volunteer").checked, false);
+  el("begin").click();
+  assert.equal(requests[0].data.participant, undefined);
+  assert.equal(requests[0].data.volunteer, undefined);
+});
+
+test("005 is preferred without 006 while older models remain selectable", async (t) => {
   const { el, requests } = await page(t, {
     models: ["TACTIC-001", "TACTIC-003", "TACTIC-004", "TACTIC-005", "rule"],
   });

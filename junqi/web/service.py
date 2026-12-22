@@ -3,19 +3,23 @@
 from collections import OrderedDict
 from functools import lru_cache
 import json
+import logging
 from pathlib import Path
 from random import SystemRandom
 import secrets
 
 from junqi._engine import Game
+from junqi import human
 from junqi.agents.baselines import rule
 from junqi.agents.inference import probabilities
 from junqi.envs.game import Memory, PIECES, deal, private_setup, replay, rotate
-from junqi.models.belief import possibilities
 from junqi.models.policy import load_actor
+from junqi.search.evidence import Evidence
+from junqi.search.sampling import supported
 from junqi.training.storage import records
 
 BUNDLED = {
+    "TACTIC-006": Path(__file__).with_name("guarded.pt"),
     "TACTIC-005": Path(__file__).with_name("search.pt"),
     "TACTIC-004": Path(__file__).with_name("informed.pt"),
     "TACTIC-001": Path(__file__).with_name("tactical.pt"),
@@ -41,7 +45,7 @@ def frame(game, side, events, memory, reveal):
     board, moved, quiet = game.get_observation(side)
     if reveal:
         board = [x if side == 0 else -x for x in game.get_global_state()[0]]
-    candidates = possibilities(memory.history)
+    candidates = {i: sorted(ranks) for i, ranks in supported(Evidence(memory.history)).items()}
     if side:
         candidates = {59 - i: ranks for i, ranks in candidates.items()}
     return dict(
@@ -62,12 +66,14 @@ class Match:
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
         layouts = ["random", "random"]
-        if opponent in ("TACTIC-004", "TACTIC-005"):
+        if opponent in ("TACTIC-004", "TACTIC-005", "TACTIC-006"):
             layouts[1 - side] = "screen"
         self.initial = deal(SystemRandom(), "dev", *layouts)
         self.game = Game(self.initial, first)
         self.events = []
         self.setup = True
+        self.entry = None
+        self.record_error = False
 
     def move(self, action):
         event = self.game.step(tuple(action))
@@ -91,6 +97,12 @@ class Match:
         elif op == "begin" and self.setup:
             self.setup = False
             self.memories = [Memory(private_setup(self.initial, p), p, self.first) for p in (0, 1)]
+            try:
+                self.entry = human.enroll(self, req, files)
+                self.record_error = req.get("volunteer") is True and self.entry is None
+            except OSError:
+                self.record_error = True
+                logging.warning("Could not start voluntary evaluation")
         elif op == "move" and not self.setup and self.game.current_player() == self.side:
             self.move(req["action"])
         elif op not in ("new", "show"):
@@ -113,10 +125,17 @@ class Match:
         state = frame(self.game, self.side, self.events, mem, reveal)
         state.update(setup=self.setup, legal=[] if self.setup else self.game.get_legal_actions())
         if self.game.is_terminal():
+            if self.entry and op in ("begin", "move"):
+                try:
+                    human.finish(self)
+                except OSError:
+                    self.record_error = True
+                    logging.warning("Could not save completed voluntary game")
             # The browser can replay the public transcript locally. Only an
             # explicit post-game reveal includes hidden ranks in the opening.
             opening = [rank * (1 - 2 * self.side) for rank in self.initial]
             state["opening"] = [x if x >= 0 or reveal else -13 for x in opening]
+        state["record_error"] = self.record_error
         return state
 
 
