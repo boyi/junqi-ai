@@ -8,6 +8,25 @@ import json
 
 
 class GameSite(SimpleHTTPRequestHandler):
+    # Keep the browser connection warm across moves. The single-threaded
+    # inference server still gets a short-lived loopback connection per POST.
+    protocol_version = "HTTP/1.1"
+    timeout = 60
+    disable_nagle_algorithm = True
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        # File handlers never consume request bodies. Don't leave unread
+        # bytes on a persistent connection for the next request.
+        if self.command in ("GET", "HEAD") and (
+            "Transfer-Encoding" in self.headers
+            or self.headers.get_all("Content-Length", ["0"]) != ["0"]
+        ):
+            self.send_error(400)
+            return False
+        return True
+
     def do_POST(self):
         if self.path != "/junqi/api":
             return self.send_error(404)
@@ -31,7 +50,8 @@ class GameSite(SimpleHTTPRequestHandler):
                 return self.send_error(413)
             self.connection.settimeout(10)
             body = self.rfile.read(length)
-            if not isinstance(json.loads(body), dict):
+            self.connection.settimeout(self.timeout)
+            if len(body) != length or not isinstance(json.loads(body), dict):
                 return self.send_error(400)
         except (ValueError, TimeoutError, RecursionError):
             return self.send_error(400)

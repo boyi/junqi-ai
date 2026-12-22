@@ -6,13 +6,17 @@ import json
 
 
 def check(host, port):
+    client = HTTPConnection(host, port, timeout=18)
+
     def request(method, path, body=None, origin=None):
-        client = HTTPConnection(host, port, timeout=18)
+        previous = client.sock
         headers = {"Content-Type": "application/json", "Origin": origin or f"http://{host}:{port}"}
         client.request(method, path, json.dumps(body) if body is not None else None, headers)
         response = client.getresponse()
         data = response.read()
-        client.close()
+        if response.status == 200:
+            assert response.version == 11 and not response.will_close
+            assert client.sock and (previous is None or client.sock is previous)
         return response.status, data
 
     def api(op, **kwargs):
@@ -33,11 +37,14 @@ def check(host, port):
         game = api("begin", token=token)
         game = api("move", token=token, action=game["legal"][0], reveal=True)
         assert len(game["events"]) == 2 and game["turn"] == side and game["legal"]
-        assert not any(-11 <= x < 0 for x in game["cells"])
+        assert "opening" not in game and not any(-11 <= x < 0 for x in game["cells"])
     rec = api("review", log="TACTIC-001-vs-rule", game=1, side=0, ply=0, model="TACTIC-001")
     assert sum(choice[3] for choice in rec["choices"]) == 1
     assert abs(sum(choice[1] for choice in rec["choices"]) - 1) < 1e-5
-    print(f"http://{host}:{port}/junqi/ OK: page, origin, both colors, AI replies, replay")
+    client.close()
+    print(
+        f"http://{host}:{port}/junqi/ OK: keep-alive, page, origin, both colors, AI replies, replay"
+    )
 
 
 if __name__ == "__main__":

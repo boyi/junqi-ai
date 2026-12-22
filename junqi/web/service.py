@@ -103,6 +103,11 @@ class Match:
         reveal = self.game.is_terminal() and req.get("reveal", False)
         state = frame(self.game, self.side, self.events, mem, reveal)
         state.update(setup=self.setup, legal=[] if self.setup else self.game.get_legal_actions())
+        if self.game.is_terminal():
+            # The browser can replay the public transcript locally. Only an
+            # explicit post-game reveal includes hidden ranks in the opening.
+            opening = [rank * (1 - 2 * self.side) for rank in self.initial]
+            state["opening"] = [x if x >= 0 or reveal else -13 for x in opening]
         return state
 
 

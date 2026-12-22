@@ -46,17 +46,30 @@ def test_local_match_privacy(tmp_path, side):
     s = api.handle(dict(op="new", model="TACTIC-001", side=side, first=1 - side))
     token = s["token"]
     assert s["cells"].count(-13) == 25
+    assert "opening" not in s
     assert all(s["cells"][k] == -13 for k in s["beliefs"])
     with pytest.raises(ValueError):
         api.handle(dict(op="swap", token=token, action=[0, 59]))
+    swap = [25, 26] if side else [30, 31]
+    arranged = api.handle(dict(op="swap", token=token, action=swap, reveal=True))
+    assert "opening" not in arranged
     s = api.handle(dict(op="begin", token=token, reveal=True))
     assert len(s["events"]) == 1 and not s["result"]
     rng = random.Random(111)
     while not s["result"]:
+        assert "opening" not in s
         assert not any(-11 <= t < 0 for t in s["cells"])
         assert s["turn"] == side
         s = api.handle(dict(op="move", token=token, action=rng.choice(s["legal"])))
-    assert -13 not in api.handle(dict(op="show", token=token, reveal=True))["cells"]
+    assert s["opening"] == arranged["cells"]
+    full = api.handle(dict(op="show", token=token, reveal=True))
+    assert -13 not in full["cells"] and -13 not in full["opening"]
+    game = Game([x * (1 - 2 * side) for x in full["opening"]], 1 - side)
+    for event in full["events"]:
+        assert game.step(tuple(event[1:3])) == event
+    assert game.result() == s["result"]
+    assert game.get_observation(side)[0] == s["cells"]
+    assert api.handle(dict(op="show", token=token))["opening"] == arranged["cells"]
 
 
 def test_review_hides_opponent(tmp_path):

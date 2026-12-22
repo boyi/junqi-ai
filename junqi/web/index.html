@@ -60,6 +60,7 @@
     button,
     input,
     select {
+      touch-action: manipulation;
       font: inherit;
       color: inherit;
       border: 1px solid #cfcfc2;
@@ -124,6 +125,24 @@
       letter-spacing: 1px;
       display: grid;
       place-items: center;
+    }
+    .cell.pending {
+      outline: 3px solid #147657;
+      outline-offset: 2px;
+    }
+    .cell.clash:after {
+      content: "交战中";
+      position: absolute;
+      top: -40%;
+      right: -12%;
+      padding: 1px 5px;
+      background: #922e21;
+      color: white;
+      border-radius: 4px;
+      font: 12px/1.25 sans-serif;
+    }
+    #board[aria-busy="true"] .cell {
+      cursor: progress;
     }
     .red,
     .black {
@@ -243,6 +262,12 @@
       width: 100%;
       accent-color: #245947;
     }
+    #playback {
+      margin: 12px 0;
+    }
+    #fullBox {
+      margin-top: 10px;
+    }
     #history,
     #probs {
       overflow: auto;
@@ -325,7 +350,7 @@
   <main>
     <section id="field">
       <div id="board"></div>
-      <div id="notice">金点表示该暗子移动过。点击暗子可查看可能的身份。</div>
+      <div id="notice" role="status">金点表示该暗子移动过。点击暗子可查看可能的身份。</div>
     </section>
     <aside>
       <div class="row">
@@ -341,7 +366,7 @@
             <label>第几手之前<input type="number" id="step" min="1" value="1" /></label>
           </div>
         </div>
-        <div class="row">
+        <div class="row" id="sideOptions">
           <label
             ><span id="colorLabel">执棋</span
             ><select id="side">
@@ -356,12 +381,14 @@
             </select></label
           >
         </div>
-        <label
+        <label id="modelOptions"
           ><span id="modelLabel">电脑对手</span
           ><select id="model"></select
         ></label>
         <div class="row" id="play">
           <button id="new">重新布阵</button><button id="begin" class="primary">确认开局</button>
+          <button id="sync" class="primary" hidden>重新同步</button>
+          <button id="watch" class="primary" hidden>回看本局</button>
         </div>
         <div id="turns" hidden>
           <input id="timeline" type="range" min="0" value="0" />
@@ -369,6 +396,11 @@
             <button id="prev">上一步</button><span id="position"></span
             ><button id="next">下一步</button>
           </div>
+        </div>
+        <div id="playback" class="row" hidden>
+          <button id="rewind">开局</button>
+          <button id="pause" class="primary">播放</button>
+          <button id="finish">返回终局</button>
         </div>
         <label id="fullBox" hidden><input id="full" type="checkbox" /> 全知复盘</label>
         <div id="hint"></div>
@@ -399,8 +431,15 @@
       names,
       selected = null,
       reviewing = false,
+      watching = false,
+      playbackTimer = null,
+      ending = null,
+      revealed = null,
       token,
-      sequence = 0;
+      busy = false,
+      needsSync = false,
+      boardSide,
+      buttons = [];
     function drawMap(side) {
       let rails = "",
         roads = "",
@@ -449,31 +488,64 @@
         marks +
         '<text x="158" y="372" letter-spacing="5">山 界</text><text x="342" y="372" letter-spacing="5">山 界</text></g></svg>';
     }
-    function board() {
-      const s = state,
-        side = s.side;
-      drawMap(side);
+    function board(s = state, preview = null) {
+      const side = s.side;
+      // The map and click handlers survive selection changes and moves.
+      if (boardSide !== side) {
+        drawMap(side);
+        boardSide = side;
+        buttons = s.cells.map((_, i) => {
+          const n = side ? 59 - i : i;
+          const b = document.createElement("button");
+          b.style.left = X(n) / 5 + "%";
+          b.style.top = Y(n) / 7.36 + "%";
+          b.onclick = () => clickCell(i);
+          $("board").append(b);
+          return b;
+        });
+      }
+      const targets = new Set();
+      if (selected != null) {
+        for (const [a, z] of s.legal) if (a === selected) targets.add(z);
+      }
+      const last = preview || s.events.at(-1)?.slice(1, 3);
       s.cells.forEach((piece, i) => {
-        let n = side ? 59 - i : i,
-          b = document.createElement("button"),
+        const b = buttons[i],
           rank = Math.abs(piece);
-        b.className = "cell";
-        if (piece) b.classList.add(rank == 13 ? "hidden" : piece > 0 !== !!side ? "red" : "black");
-        if (rank === 13 && s.moved[i]) b.classList.add("moved");
-        if (selected === i) b.classList.add("selected");
-        if (selected != null && s.legal?.some(([a, z]) => a === selected && z === i))
-          b.classList.add("target");
-        if (s.events.at(-1)?.slice(1, 3).includes(i)) b.classList.add("last");
-        b.textContent = rank === 13 ? "軍" : piece ? names[rank] : "";
-        b.style.left = X(n) / 5 + "%";
-        b.style.top = Y(n) / 7.36 + "%";
-        b.title = coord(i) + " " + names[rank];
-        b.setAttribute("aria-label", b.title);
-        b.onclick = () => clickCell(i);
-        $("board").append(b);
+        let cls = "cell";
+        if (piece) cls += rank === 13 ? " hidden" : piece > 0 !== !!side ? " red" : " black";
+        if (rank === 13 && s.moved[i]) cls += " moved";
+        if (selected === i) cls += " selected";
+        if (targets.has(i)) cls += " target";
+        if (last?.includes(i)) cls += preview ? " pending" : " last";
+        if (preview?.[1] === i && state.cells[i] < 0) cls += " clash";
+        if (b.className !== cls) b.className = cls;
+        const title = coord(i) + " " + names[rank];
+        if (b.title !== title) {
+          b.textContent = rank === 13 ? "軍" : piece ? names[rank] : "";
+          b.title = title;
+          b.setAttribute("aria-label", title);
+        }
       });
     }
+    function previewAction([from, to]) {
+      // Never modify the last confirmed board or guess a battle's outcome.
+      const cells = state.cells.slice();
+      const combat = cells[to] < 0;
+      [cells[from], cells[to]] = [state.setup ? cells[to] : 0, cells[from]];
+      selected = null;
+      board({ ...state, cells }, [from, to]);
+      const msg = state.setup ? "正在确认布阵" : combat ? "正在交战" : "等待电脑应手";
+      $("notice").textContent = coord(from) + " → " + coord(to) + " · " + msg;
+    }
+    function validPlacement(rank, i) {
+      const n = state.side ? 59 - i : i;
+      if (rank === 12) return n === 56 || n === 58;
+      if (rank === 11) return n >= 50;
+      return rank !== 10 || n >= 35;
+    }
     function clickCell(i) {
+      if (busy || needsSync || watching) return;
       const s = state,
         options = s.beliefs[i];
       $("notice").textContent =
@@ -487,9 +559,16 @@
       else if (
         selected != null &&
         ((s.setup && s.cells[i] > 0) || s.legal.some(([a, b]) => a === selected && b === i))
-      )
+      ) {
+        if (
+          s.setup &&
+          (!validPlacement(s.cells[selected], i) || !validPlacement(s.cells[i], selected))
+        ) {
+          $("notice").textContent = "军旗限大本营，地雷限后两排，炸弹禁前排。";
+          return;
+        }
         return request(s.setup ? "swap" : "move", { action: [selected, i] });
-      else if (s.cells[i] > 0 && (s.setup || s.legal.some(([a]) => a === i))) selected = i;
+      } else if (s.cells[i] > 0 && (s.setup || s.legal.some(([a]) => a === i))) selected = i;
       else selected = null;
       board();
     }
@@ -504,6 +583,34 @@
       $(container).append(line);
     }
     const pct = (p) => (p == null ? "—" : (100 * p).toFixed(2) + "%");
+    let shownEvents = [];
+    function renderHistory(events) {
+      const list = $("history");
+      if (!events.length) {
+        list.textContent = "尚未落子";
+      } else {
+        let k = 0;
+        while (
+          k < events.length &&
+          k < shownEvents.length &&
+          events[k].every((value, j) => value === shownEvents[k][j])
+        )
+          k++;
+        if (!k) list.replaceChildren();
+        while (list.childElementCount > k) list.lastElementChild.remove();
+        for (; k < events.length; k++) {
+          const [p, i, j, r, red, black] = events[k];
+          entry("history", "entry", [
+            k + 1,
+            colors[p],
+            coord(i) + " → " + coord(j),
+            ["移动", "攻存", "守存", "同灭", "夺旗"][r] + (red >= 0 || black >= 0 ? "·亮旗" : ""),
+          ]);
+        }
+        list.scrollTop = list.scrollHeight;
+      }
+      shownEvents = events;
+    }
     function render(s) {
       state = s;
       selected = null;
@@ -518,38 +625,49 @@
         : colors[s.turn] + "行棋";
       $("counter").textContent = "已走 " + s.events.length + " 手";
       $("subtitle").textContent =
-        colors[s.side] + "视角 · " + (reviewing ? "棋谱复盘" : $("model").selectedOptions[0].text);
+        ($("full").checked ? "全知视角" : colors[s.side] + "视角") +
+        " · " +
+        (watching ? "回看本局" : reviewing ? "棋谱复盘" : $("model").selectedOptions[0].text);
       $("begin").hidden = !s.setup;
+      $("watch").hidden = reviewing || watching || !s.result || !s.opening;
       $("new").textContent = s.setup ? "重新布阵" : "新对局";
-      $("fullBox").hidden = !(reviewing || s.result);
+      $("fullBox").hidden = !(reviewing || watching || s.result);
       $("hint").textContent = s.result
         ? { quiet: "连续 70 手无交战", blocked: "对方无棋可走", flag: "军旗被夺" }[s.result[1]]
         : s.setup
         ? "依次点击两枚己子交换位置，确认后开始对局。"
+        : watching
+        ? "拖动进度条或点击上一步、下一步，逐手查看棋局。"
         : reviewing
         ? "标记为 ● 的是实战走法。概率按行动前可见信息计算。"
         : "点击己子，再点击绿色边框内的目标位置。";
       $("notice").textContent = "金点表示该暗子移动过。点击暗子可查看可能的身份。";
       $("quiet").textContent = "无交战 " + s.quiet + " / 70 手";
-      $("history").replaceChildren();
-      if (!s.events.length) $("history").textContent = "尚未落子";
-      s.events.forEach(([p, i, j, r, red, black], k) =>
-        entry("history", "entry", [
-          k + 1,
-          colors[p],
-          coord(i) + " → " + coord(j),
-          ["移动", "攻存", "守存", "同灭", "夺旗"][r] + (red >= 0 || black >= 0 ? "·亮旗" : ""),
-        ])
-      );
-      $("history").scrollTop = $("history").scrollHeight;
+      renderHistory(s.events);
       $("analysis").hidden = !reviewing;
-      if (!reviewing) return;
+      if (!reviewing && !watching) return;
       $("timeline").max = s.total;
       $("timeline").value = s.events.length;
       $("step").value = s.events.length + 1;
       $("position").textContent = s.events.length + " / " + s.total;
       $("prev").disabled = !s.events.length;
       $("next").disabled = s.events.length === s.total;
+      if (watching) {
+        const last = s.events.at(-1);
+        $("notice").textContent = last
+          ? colors[last[0]] +
+            " " +
+            coord(last[1]) +
+            " → " +
+            coord(last[2]) +
+            " · " +
+            ["移动", "攻方存活", "守方存活", "同灭", "夺旗"][last[3]] +
+            (last[4] >= 0 ? " · 红方亮旗" : "") +
+            (last[5] >= 0 ? " · 黑方亮旗" : "")
+          : "初始布阵 · " + colors[s.turn] + "先手";
+        $("pause").textContent = playbackTimer ? "暂停" : s.result ? "重播" : "播放";
+        return;
+      }
       $("probs").replaceChildren();
       if (!s.choices.length)
         $("probs").textContent = s.result ? "对局结束" : "轮到对手，切换视角可查看候选。";
@@ -574,19 +692,57 @@
           pct(a.after)
         : "";
     }
-    async function api(data) {
-      const res = await fetch("/api", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      const obj = await res.json();
-      if (obj.error) throw Error(obj.error);
-      return obj;
+    async function api(data, controller = new AbortController()) {
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch("./api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+          signal: controller.signal,
+        });
+        const obj = await res.json();
+        if (!res.ok || obj.error) {
+          const error = new Error(obj.error || "暂时无法连接服务器");
+          error.rejected = res.status === 400 && !!obj.error;
+          throw error;
+        }
+        return obj;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    function setBusy(value) {
+      busy = value;
+      $("board").setAttribute("aria-busy", String(value));
+      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch"])
+        $(id).disabled = value;
+      $("review").disabled = value || watching || needsSync || !$("exp").options.length;
+      $("sync").hidden = !needsSync;
+      $("begin").hidden = needsSync || !state?.setup;
+    }
+    function showError(message) {
+      $("notice").textContent = message;
+      $("hint").textContent = message;
+    }
+    let liveOptions;
+    function confirmGame(s) {
+      needsSync = false;
+      ending = s.result ? s : null;
+      revealed = null;
+      liveOptions = { side: $("side").value, first: $("first").value, model: $("model").value };
+      render(s);
     }
     async function request(op, extra = {}) {
-      const id = ++sequence;
-      if (op === "new") $("full").checked = false;
+      if (busy || reviewing || watching) return;
+      setBusy(true);
+      const write = ["swap", "move", "begin"].includes(op);
+      if (op === "new") {
+        $("full").checked = false;
+        $("notice").textContent = "正在布阵…";
+      }
+      if (extra.action) previewAction(extra.action);
+      if (op === "begin") $("notice").textContent = "正在开局…";
       try {
         const s = await api({
           op,
@@ -594,15 +750,150 @@
           side: +$("side").value,
           first: +$("first").value,
           model: $("model").value,
-          log: $("exp").value,
-          game: +$("game").value,
-          ply: +$("step").value - 1,
-          reveal: $("full").checked,
           ...extra,
         });
-        if (id === sequence) render(s);
+        confirmGame(s);
       } catch (error) {
-        $("hint").textContent = error.message;
+        // A timeout can occur after the server has made both moves. Read
+        // the game back instead of sending the same move or swap twice.
+        if (write && !error.rejected) {
+          $("notice").textContent = "连接中断，正在核对棋盘…";
+          try {
+            confirmGame(await api({ op: "show", token }));
+            $("notice").textContent = "已与服务器同步，请按当前棋盘继续。";
+            return;
+          } catch {
+            needsSync = true;
+          }
+        }
+        if (op === "new" && liveOptions) {
+          for (const [id, value] of Object.entries(liveOptions)) $(id).value = value;
+          $("full").checked = state === revealed;
+        }
+        if (state) render(state);
+        showError(
+          needsSync
+            ? "未能确认棋盘，请重新同步或开始新局。"
+            : error.rejected
+            ? error.message
+            : "连接失败，请重试。"
+        );
+      } finally {
+        setBusy(false);
+      }
+    }
+    // A completed game needs only its opening and public events.
+    // Apply the recorded results, including the exact ply of each flag reveal.
+    function replayFrame(game, ply) {
+      const cells = game.opening.slice(),
+        moved = Array(60).fill(false);
+      const events = game.events.slice(0, ply);
+      let quiet = 0;
+      for (const event of events) {
+        const [, from, to, result] = event;
+        if (result !== 2) {
+          cells[to] = result === 3 ? 0 : cells[from];
+          moved[to] = result !== 3;
+        }
+        cells[from] = 0;
+        moved[from] = false;
+        const flag = event[5 - game.side];
+        if (flag >= 0) cells[flag] = -12;
+        quiet = result ? 0 : quiet + 1;
+      }
+      const total = game.events.length;
+      return {
+        cells,
+        moved,
+        events,
+        quiet,
+        total,
+        side: game.side,
+        beliefs: {},
+        turn: game.events[ply]?.[0] ?? game.turn,
+        result: ply === total ? game.result : null,
+      };
+    }
+    function pause() {
+      clearInterval(playbackTimer);
+      playbackTimer = null;
+      $("pause").textContent = "播放";
+    }
+    function displayGame(ply) {
+      const game = $("full").checked && revealed ? revealed : ending;
+      if (!watching) return render(game);
+      if (ply >= game.events.length) pause();
+      render(replayFrame(game, ply));
+    }
+    function startPlayback() {
+      if (playbackTimer) return;
+      if (state.result) displayGame(0);
+      playbackTimer = setInterval(() => displayGame(state.events.length + 1), 1100);
+      $("pause").textContent = "暂停";
+    }
+    function watch(active) {
+      if (!ending || busy) return;
+      pause();
+      watching = active;
+      for (const id of ["play", "sideOptions", "modelOptions"]) $(id).hidden = active;
+      $("turns").hidden = $("playback").hidden = !active;
+      setBusy(false);
+      displayGame(0);
+      if (active) startPlayback();
+    }
+    async function toggleFull() {
+      if (!ending || busy) return;
+      const resume = !!playbackTimer;
+      if ($("full").checked && !revealed) {
+        pause();
+        setBusy(true);
+        $("notice").textContent = "正在读取终局布阵…";
+        try {
+          revealed = await api({ op: "show", token, reveal: true });
+        } catch {
+          $("full").checked = false;
+          showError("无法读取全知视角，仍可回看己方视角。");
+          return;
+        } finally {
+          setBusy(false);
+        }
+      }
+      displayGame(state.events.length);
+      if (resume && watching && !state.result) startPlayback();
+    }
+    const reviewCache = new Map();
+    let reviewController, seekTimer;
+    function cancelReview() {
+      clearTimeout(seekTimer);
+      reviewController?.abort();
+      reviewController = null;
+    }
+    async function reviewAt(ply) {
+      if (!reviewing) return;
+      cancelReview();
+      const data = {
+        op: "review",
+        log: $("exp").value,
+        game: +$("game").value,
+        ply: Math.max(0, ply),
+        side: +$("side").value,
+        model: $("model").value,
+        reveal: $("full").checked,
+      };
+      const key = JSON.stringify(data);
+      if (reviewCache.has(key)) return render(reviewCache.get(key));
+      const controller = new AbortController();
+      reviewController = controller;
+      $("notice").textContent = "正在加载棋谱…";
+      try {
+        const s = await api(data, controller);
+        if (reviewController !== controller) return;
+        if (reviewCache.size >= 48) reviewCache.delete(reviewCache.keys().next().value);
+        reviewCache.set(key, s);
+        render(s);
+      } catch (error) {
+        if (reviewController === controller)
+          showError(error.rejected ? error.message : "加载失败，请重试。");
       }
     }
     function mode(isReview) {
@@ -614,42 +905,68 @@
       $("modelLabel").textContent = reviewing ? "比较策略" : "电脑对手";
       $("colorLabel").textContent = reviewing ? "观察视角" : "执棋";
       $("full").checked = false;
+      cancelReview();
       if (!reviewing && token) {
         $("side").value = saved.side;
         $("model").value = saved.model;
-        return request("show");
+        $("full").checked = saved.full;
+        return render(saved.state);
       }
-      request(reviewing ? "review" : "new");
+      if (reviewing) reviewAt(+$("step").value - 1);
+      else request("new");
     }
     let saved = {};
     $("live").onclick = () => {
+      if (watching) return watch(false);
       if (reviewing) mode(false);
     };
     $("review").onclick = () => {
-      if (!reviewing) {
-        saved = { side: $("side").value, model: $("model").value };
+      if (!reviewing && !watching && !busy && state) {
+        saved = { side: $("side").value, model: $("model").value, state, full: $("full").checked };
         mode(true);
       }
     };
     $("new").onclick = () => request("new");
     $("begin").onclick = () => request("begin");
+    $("sync").onclick = () => request("show");
+    $("watch").onclick = () => watch(true);
+    $("finish").onclick = () => watch(false);
+    $("pause").onclick = () => (playbackTimer ? pause() : startPlayback());
+    $("rewind").onclick = () => seek(0);
     for (const id of ["model", "side", "first", "exp", "game", "step", "full"])
       $(id).onchange = () => {
         if (id === "exp") $("game").value = 1;
         if (["exp", "game"].includes(id)) $("step").value = 1;
-        request(reviewing ? "review" : id === "full" ? "show" : "new");
+        if (reviewing) reviewAt(+$("step").value - 1);
+        else if (id === "full") toggleFull();
+        else request("new");
       };
-    $("prev").onclick = () => request("review", { ply: state.events.length - 1 });
-    $("next").onclick = () => request("review", { ply: state.events.length + 1 });
-    $("timeline").oninput = () => request("review", { ply: +$("timeline").value });
-    api({ op: "catalog" }).then((data) => {
-      names = data.pieces;
-      for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
-      if (data.models.includes("TACTIC-001")) $("model").value = "TACTIC-001";
-      for (let e of data.logs) $("exp").add(new Option(e, e));
-      if (data.logs.includes("TACTIC-001")) $("exp").value = "TACTIC-001";
-      $("review").disabled = !data.logs.length;
-      mode(false);
-    });
+    function seek(ply, delay = 0) {
+      if (watching) {
+        pause();
+        return displayGame(ply);
+      }
+      cancelReview();
+      $("timeline").value = ply;
+      $("step").value = ply + 1;
+      $("position").textContent = ply + " / " + $("timeline").max;
+      if (delay) seekTimer = setTimeout(() => reviewAt(ply), delay);
+      else reviewAt(ply);
+    }
+    $("prev").onclick = () => seek(Math.max(0, +$("timeline").value - 1));
+    $("next").onclick = () => seek(Math.min(+$("timeline").max, +$("timeline").value + 1));
+    $("timeline").oninput = () => seek(+$("timeline").value, 80);
+    setBusy(true);
+    api({ op: "catalog" })
+      .then((data) => {
+        names = data.pieces;
+        for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
+        if (data.models.includes("TACTIC-001")) $("model").value = "TACTIC-001";
+        for (let e of data.logs) $("exp").add(new Option(e, e));
+        if (data.logs.includes("TACTIC-001")) $("exp").value = "TACTIC-001";
+        setBusy(false);
+        mode(false);
+      })
+      .catch(() => showError("无法加载对手，请刷新重试。"));
   </script>
 </html>
