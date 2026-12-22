@@ -108,7 +108,17 @@ test("unknown logs open a normal game with the preferred available model", async
   assert.equal(el("model").value, "TACTIC-003");
 });
 
-test("004 is preferred on new games while older models remain selectable", async (t) => {
+test("005 is preferred on new games while older models remain selectable", async (t) => {
+  const { el, requests } = await page(t, {
+    models: ["TACTIC-001", "TACTIC-003", "TACTIC-004", "TACTIC-005", "rule"],
+  });
+  assert.equal(el("model").value, "TACTIC-005");
+  el("model").value = "TACTIC-004";
+  el("model").onchange();
+  assert.equal(requests[0].data.model, "TACTIC-004");
+});
+
+test("004 is preferred without 005", async (t) => {
   const { el, requests } = await page(t, {
     models: ["TACTIC-001", "TACTIC-003", "TACTIC-004", "rule"],
   });

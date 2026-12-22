@@ -14,7 +14,8 @@ def probabilities(actor, v):
         tactical=actor.prior is not None,
         informed=actor.informed,
     ).on(next(actor.parameters()).device)
-    return actor(x).softmax(1)[0].tolist()
+    prior = actor(x).softmax(1)[0].tolist()
+    return actor.search.refine(actor, v, prior) if hasattr(actor, "search") else prior
 
 
 class Player:

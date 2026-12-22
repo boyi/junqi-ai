@@ -162,6 +162,11 @@ def networks(kind):
 
 def load_actor(path, device="cpu"):
     payload = torch.load(path, map_location=device, weights_only=True)
-    actor = networks(payload["kind"])[0].to(device)
+    search = payload["kind"] == "search"
+    actor = networks("informed" if search else payload["kind"])[0].to(device)
     actor.load_state_dict(payload["actor"])
+    if search:
+        from junqi.search.tree import Search
+
+        actor.search = Search(payload)
     return actor.eval()

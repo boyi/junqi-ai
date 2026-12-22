@@ -88,10 +88,16 @@ def play(tables, actors, rng, device="cpu", critic=None, sample=False):
             ).on(device)
             logits = actor(inputs)
             probs = logits.softmax(1)
+            if hasattr(actor, "search"):
+                if name == "current" and critic is not None:
+                    raise ValueError("search is a frozen opponent only")
+                for j, (_, _, v) in enumerate(group):
+                    prior = probs[j, : len(v.actions)]
+                    prior[:] = prior.new_tensor(actor.search.refine(actor, v, prior.tolist()))
             if sample:
                 selected = torch.multinomial(probs, 1).flatten()
             else:
-                selected = logits.argmax(1)
+                selected = probs.argmax(1) if hasattr(actor, "search") else logits.argmax(1)
             collect = name == "current" and critic is not None
             if collect:
                 values = critic(inputs).tolist()
