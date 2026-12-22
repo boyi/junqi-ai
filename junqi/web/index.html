@@ -961,11 +961,21 @@
       .then((data) => {
         names = data.pieces;
         for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
-        if (data.models.includes("TACTIC-001")) $("model").value = "TACTIC-001";
+        const preferred = ["TACTIC-003", "TACTIC-001"].find((id) => data.models.includes(id));
+        if (preferred) $("model").value = preferred;
         for (let e of data.logs) $("exp").add(new Option(e, e));
-        if (data.logs.includes("TACTIC-001")) $("exp").value = "TACTIC-001";
+        if (data.logs.includes(preferred)) $("exp").value = preferred;
         setBusy(false);
-        mode(false);
+        const params = new URLSearchParams(location.search);
+        const log = params.get("log");
+        if (!data.logs.includes(log)) return mode(false);
+        $("exp").value = log;
+        for (const id of ["game", "step"]) {
+          const n = Number(params.get(id));
+          if (Number.isSafeInteger(n) && n > 0) $(id).value = n;
+        }
+        $("side").value = params.get("side") === "1" ? "1" : "0";
+        mode(true);
       })
       .catch(() => showError("无法加载对手，请刷新重试。"));
   </script>

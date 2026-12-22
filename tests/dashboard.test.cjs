@@ -7,10 +7,11 @@ const { JSDOM } = require("jsdom");
 const html = readFileSync("junqi/web/index.html", "utf8");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-async function page(t) {
+async function page(t, { query = "", models = ["TACTIC-001"], review = false } = {}) {
   const requests = [];
   let tick;
   const dom = new JSDOM(html, {
+    url: "http://localhost/junqi/" + query,
     runScripts: "dangerously",
     beforeParse(w) {
       w.setInterval = (cb) => {
@@ -38,7 +39,7 @@ async function page(t) {
   }
   await respond("catalog", {
     pieces: "空 工兵 排长 连长 营长 团长 旅长 师长 军长 司令 炸弹 地雷 军旗 暗子".split(" "),
-    models: ["TACTIC-001"],
+    models,
     logs: ["demo"],
   });
   const cells = Array(60).fill(0);
@@ -59,7 +60,13 @@ async function page(t) {
     moved: Array(60).fill(false),
     events: [],
   };
-  await respond("new", base);
+  if (!review) {
+    assert.equal(
+      requests[0].data.model,
+      models.includes("TACTIC-003") ? "TACTIC-003" : "TACTIC-001"
+    );
+    await respond("new", base);
+  }
   async function begin() {
     el("begin").click();
     await respond("begin", {
@@ -73,6 +80,35 @@ async function page(t) {
   }
   return { el, cell, respond, requests, base, begin, tick: () => tick(), running: () => !!tick };
 }
+
+test("links open a recorded decision in the requested private view without creating a match", async (t) => {
+  const { el, requests, respond, base } = await page(t, {
+    query: "?log=demo&game=5&step=34&side=1&reveal=1",
+    models: ["TACTIC-001", "TACTIC-003"],
+    review: true,
+  });
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].data, {
+    op: "review",
+    log: "demo",
+    game: 5,
+    ply: 33,
+    side: 1,
+    model: "TACTIC-003",
+    reveal: false,
+  });
+  const { token, ...frame } = base;
+  await respond("review", { ...frame, side: 1, setup: false, choices: [], total: 35 });
+  assert.equal(el("logs").hidden, false);
+  el("live").click();
+  assert.equal(requests[0].data.model, "TACTIC-003");
+  await respond("new", base);
+  assert.equal(el("logs").hidden, true);
+});
+
+test("unknown logs open a normal game with the preferred available model", async (t) => {
+  await page(t, { query: "?log=other", models: ["TACTIC-001", "TACTIC-003"] });
+});
 
 test("instant selection and preview keep DOM identity and roll back a rejected swap", async (t) => {
   const { el, cell, requests, respond } = await page(t);

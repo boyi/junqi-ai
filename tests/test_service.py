@@ -1,11 +1,12 @@
 import random
+from pathlib import Path
 
 import pytest
 import torch
 
 from junqi._engine import Game
 from junqi.duel import duel
-from junqi.envs.game import Memory, bucket, deal, private_setup
+from junqi.envs.game import Memory, bucket, deal, private_setup, replay
 from junqi.models.belief import possibilities
 from junqi.web.service import Service
 
@@ -84,3 +85,36 @@ def test_review_hides_opponent(tmp_path):
     assert not api.handle(req | {"side": 1})["choices"]
     assert api.handle(req | {"reveal": True})["choices"] == red["choices"]
     assert api.handle(req | {"ply": red["total"]})["result"]
+
+
+@pytest.mark.parametrize(
+    "game,step,side,target,rank,alternative",
+    [
+        (1, 38, 0, 1, 12, (6, 1)),
+        (2, 32, 0, 51, 9, (50, 51)),
+        (3, 35, 0, 51, 1, (15, 51)),
+        (4, 35, 0, 6, 11, None),
+        (5, 34, 1, 58, 12, (53, 58)),
+    ],
+)
+def test_tactic_003_cases(game, step, side, target, rank, alternative):
+    api = Service(Path(__file__).resolve().parents[1] / "examples")
+    api.catalog()
+    log = "TACTIC-003-cases"
+    frame = api.review(dict(log=log, game=game, ply=step - 1, side=side, model="rule"))
+    assert frame["cells"][target] == -13
+    assert frame["beliefs"][target] == [rank]
+    record, _ = api.read(log, game)
+    before = replay(record, step - 1)
+    if alternative is None:
+        # The marshal already died on this unmoved mine. The platoon also loses.
+        assert record["events"][step - 1][1:4] == [5, target, 2]
+        return
+    assert record["events"][step][3] == 4
+    event = before.step(alternative)
+    if rank == 12:
+        assert before.result() == (side, "flag")
+    else:
+        assert event[3] == 3
+        own_flag = record["initial"].index(12 if side == 0 else -12)
+        assert all(dst != own_flag for _, dst in before.get_legal_actions())

@@ -16,6 +16,16 @@
 
 “棋谱复盘”读取本地 `experiments/*/replay.jsonl`。新环境可先运行下方对战命令生成棋谱。按局号、手数和执棋方查看原策略与另一模型的候选概率。只在该视角轮到行动时展示，● 表示实战选择。点开全知视角也只按当时的信息计算概率。训练样本另列优势、首个小批次的策略损失贡献和整轮更新前后的选择概率。
 
+页面优先选择已安装的 TACTIC-003，缺少它时使用随附的 TACTIC-001。下面的第一条命令可独立训练 003。只想看[五盘失误样例](docs/RESULTS.md#003-的失误复盘)时，可跳过训练，直接复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
+
+```sh
+python -m junqi.train --config configs/tactical_ppo.yaml --seed 19 --out experiments/TACTIC-003
+mkdir -p experiments
+cp -R examples/TACTIC-003-cases experiments/
+```
+
+刷新后打开[第 1 局第 38 手之前](http://127.0.0.1:8821/?log=TACTIC-003-cases&game=1&step=38&side=0)。链接中的 `log` 是棋谱目录名，`game` 和 `step` 从 1 开始，`side` 为 0 时看红方，为 1 时看黑方。
+
 ## 从空环境构建
 
 使用 Python 3.11、Rust 1.89 和 Cargo。首次构建需要安装 Python 依赖和 Rust crates。
