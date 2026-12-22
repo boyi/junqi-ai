@@ -19,7 +19,7 @@ from junqi.search.sampling import supported
 from junqi.training.storage import records
 
 BUNDLED = {
-    "TACTIC-007": Path(__file__).with_name("defended.pt"),
+    "TACTIC-007": Path(__file__).with_name("defended.json"),
     "TACTIC-006": Path(__file__).with_name("guarded.pt"),
     "TACTIC-005": Path(__file__).with_name("search.pt"),
     "TACTIC-004": Path(__file__).with_name("informed.pt"),

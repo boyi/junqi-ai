@@ -101,3 +101,11 @@ def test_camp_does_not_override_safety_or_revive_zero_weights():
     assert camp_prior(replace(v, quiet=68), guard, prior, {}) == prior
     guard.forced = {(48, 44)}
     assert camp_prior(v, guard, prior, {}) == prior
+
+
+def test_defence_manifest_requires_the_pinned_weights(tmp_path):
+    config = tmp_path / "defended.json"
+    config.write_bytes(BUNDLED["TACTIC-007"].read_bytes())
+    (tmp_path / "guarded.pt").write_bytes(b"unexpected weights")
+    with pytest.raises(ValueError, match="wrong base weights"):
+        load_actor(config)

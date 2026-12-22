@@ -1,6 +1,6 @@
 # 双人暗棋 AI
 
-5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-007](junqi/web/defended.pt) 沿用 006 的信息集搜索和卷积估值，在敌方迫近时加强旗前行营防守。[实测报告](docs/RESULTS.md) 包含各阵型成绩、测试方法和局限。AI 对战成绩不能直接代表真人胜率。
+5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-007](junqi/web/defended.json) 沿用 006 的信息集搜索和卷积估值，在敌方迫近时加强旗前行营防守。[实测报告](docs/RESULTS.md) 包含各阵型成绩、测试方法和局限。AI 对战成绩不能直接代表真人胜率。
 
 ## 直接对局
 
@@ -91,10 +91,10 @@ python -m junqi.audit_tactics experiments/test-005-screen
 
 ## 复测 007
 
-007 与 006 使用同一套网络参数。检查点的 `kind` 从 `guarded` 改为 `defended`，启用旗前行营防守。按下列命令复测网站阵型。将双方阵型同时改为 `random`、`fortress` 或 `advanced`，并更换输出目录，可以复测其余三组。
+007 与 006 使用同一套网络参数。007 的配置文件引用同目录的 `guarded.pt` 并校验 SHA-256，加载时启用旗前行营防守。按下列命令复测网站阵型。将双方阵型同时改为 `random`、`fortress` 或 `advanced`，并更换输出目录，可以复测其余三组。
 
 ```sh
-python -m junqi.duel --agent-a junqi/web/defended.pt --agent-b junqi/web/guarded.pt --games 256 --seed 107001 --split test --red screen --black screen --out experiments/007-holdout-screen
+python -m junqi.duel --agent-a junqi/web/defended.json --agent-b junqi/web/guarded.pt --games 256 --seed 107001 --split test --red screen --black screen --out experiments/007-holdout-screen
 python -m junqi.audit_tactics --deep experiments/007-holdout-screen
 python -m junqi.audit_tactics --deep --player b experiments/007-holdout-screen
 python -m junqi.human --model TACTIC-007
@@ -149,7 +149,7 @@ from junqi._engine import Game, formation
 initial = formation(21, 35)
 game = Game(initial, 0)
 own = private_setup(initial, 0)
-player = Player("junqi/web/defended.pt")
+player = Player("junqi/web/defended.json")
 events = []
 action = player.choose(own, 0, 0, events)
 events.append(game.step(action))
