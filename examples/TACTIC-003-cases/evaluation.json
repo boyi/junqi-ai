@@ -1,0 +1,36 @@
+{
+    "a": "experiments/TACTIC-003/actor.pt",
+    "b": "experiments/TACTIC-002/actor.pt",
+    "cases": [
+        [
+            "MATCH-30001-T2-T3",
+            236,
+            38,
+            0
+        ],
+        [
+            "TACTIC-003-test-rule",
+            43,
+            32,
+            0
+        ],
+        [
+            "TACTIC-003-test-rule",
+            805,
+            35,
+            0
+        ],
+        [
+            "TACTIC-003-test-rule",
+            13,
+            35,
+            0
+        ],
+        [
+            "MATCH-30001-T2-T3",
+            813,
+            34,
+            1
+        ]
+    ]
+}

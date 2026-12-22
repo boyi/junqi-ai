@@ -1,0 +1,18 @@
+kind: informed
+seed: 23
+device: cpu
+opponent: pool
+# Per side, independently: random, fortress, advanced.
+layout_weights: [60, 10, 30]
+snapshot: 20000
+tables: 24
+decisions: 400000
+rollout: 2048
+minibatch: 256
+epochs: 4
+lr: 0.0003
+gamma: 1.0
+lam: 0.95
+entropy: 0.005
+target_kl: 0.02
+clip: 0.2

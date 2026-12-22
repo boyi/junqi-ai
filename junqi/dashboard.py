@@ -20,7 +20,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_GET(self):
-        if self.path != "/":
+        if self.path.partition("?")[0] != "/":
             return self.send_error(404)
         self.reply(Path(__file__).with_name("web").joinpath("index.html").read_bytes(), "text/html")
 

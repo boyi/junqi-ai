@@ -45,7 +45,7 @@ def test_gae_and_clipping():
     torch.testing.assert_close(losses, torch.tensor([-1.2, 0.8]))
 
 
-@pytest.mark.parametrize("kind", ["mlp", "history", "tactical"])
+@pytest.mark.parametrize("kind", ["mlp", "history", "tactical", "informed"])
 def test_swap_future_and_order(kind):
     torch.manual_seed(5)
     actor, _ = networks(kind)
@@ -66,7 +66,13 @@ def test_swap_future_and_order(kind):
     events[2] = [0, 34, 29, 1, -1, -1]
     assert probabilities(actor, v) == probabilities(actor, reconstruct(own, 0, 0, events[:2]))
     reverse = replace(v, actions=v.actions[::-1])
-    x = encode([reverse], history=kind == "history", tactical=kind == "tactical", pad=7)
+    x = encode(
+        [reverse],
+        history=kind == "history",
+        tactical=kind == "tactical",
+        informed=kind == "informed",
+        pad=7,
+    )
     out = actor(x).softmax(1)[0]
     assert out[-7:].sum() == 0
     assert out[:-7].tolist()[::-1] == pytest.approx(probabilities(actor, v), abs=1e-6)
@@ -121,8 +127,9 @@ def test_frozen_opponent_and_replay():
     assert replay(t.record()).result() == t.result
 
 
-def test_resume_and_deploy(tmp_path):
-    cfg = yaml.safe_load(open("configs/self_play.yaml"))
+@pytest.mark.parametrize("config", ["self_play", "informed_ppo"])
+def test_resume_and_deploy(tmp_path, config):
+    cfg = yaml.safe_load(open(f"configs/{config}.yaml"))
     cfg.update(tables=2, rollout=1, decisions=1, snapshot=1, epochs=1)
     a, b = tmp_path / "resume", tmp_path / "continuous"
     train(cfg, a)

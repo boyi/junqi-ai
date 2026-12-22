@@ -55,7 +55,10 @@ class Match:
         if side not in (0, 1) or first not in (0, 1):
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
-        self.initial = deal(SystemRandom(), "dev")
+        layouts = ["random", "random"]
+        if opponent == "TACTIC-004":
+            layouts[1 - side] = "screen"
+        self.initial = deal(SystemRandom(), "dev", *layouts)
         self.game = Game(self.initial, first)
         self.events = []
         self.setup = True
@@ -103,6 +106,11 @@ class Match:
         reveal = self.game.is_terminal() and req.get("reveal", False)
         state = frame(self.game, self.side, self.events, mem, reveal)
         state.update(setup=self.setup, legal=[] if self.setup else self.game.get_legal_actions())
+        if self.game.is_terminal():
+            # The browser can replay the public transcript locally. Only an
+            # explicit post-game reveal includes hidden ranks in the opening.
+            opening = [rank * (1 - 2 * self.side) for rank in self.initial]
+            state["opening"] = [x if x >= 0 or reveal else -13 for x in opening]
         return state
 
 
