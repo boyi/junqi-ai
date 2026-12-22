@@ -28,27 +28,54 @@ class Sampler:
             t: [r for r, _ in sorted(opts, key=lambda x: -log(1 - rng.random()) / x[1])]
             for t, opts in self.choices.items()
         }
-        occupants = [[] for _ in COUNTS]
+        order = sorted(ORIGINS, key=lambda i: (len(prefs[i]), rng.random()))
+        return match(prefs, order)
 
-        def assign(token, visited):
-            for r in prefs[token]:
-                if len(occupants[r]) < COUNTS[r]:
-                    occupants[r].append(token)
+
+def match(prefs, order):
+    occupants = [[] for _ in COUNTS]
+
+    def assign(token, visited):
+        for r in prefs[token]:
+            if len(occupants[r]) < COUNTS[r]:
+                occupants[r].append(token)
+                return True
+        for r in prefs[token]:
+            if r in visited:
+                continue
+            visited.add(r)
+            for k, other in enumerate(occupants[r]):
+                if assign(other, visited):
+                    occupants[r][k] = token
                     return True
-            for r in prefs[token]:
-                if r in visited:
-                    continue
-                visited.add(r)
-                for k, other in enumerate(occupants[r]):
-                    if assign(other, visited):
-                        occupants[r][k] = token
-                        return True
-            return False
+        return False
 
-        for t in sorted(ORIGINS, key=lambda i: (len(prefs[i]), rng.random())):
-            if not assign(t, set()):
-                raise ValueError("no formation consistent with evidence")
-        return {t: r for r, slots in enumerate(occupants) for t in slots}
+    for t in order:
+        if not assign(t, set()):
+            raise ValueError("no formation consistent with evidence")
+    return {t: r for r, slots in enumerate(occupants) for t in slots}
+
+
+def supported(evidence):
+    """Keep exactly the token/rank edges belonging to at least one matching.
+
+    With one full assignment fixed, an alternative rank can be used iff
+    displaced tokens can be reassigned along a cycle back to the old rank.
+    Include dead pieces, whose original rank still consumes a slot.
+    """
+    options = evidence.options
+    assignment = match(options, sorted(options, key=lambda i: len(options[i])))
+    reach = [{r} for r in range(len(COUNTS))]
+    for token, rank in assignment.items():
+        reach[rank].update(options[token])
+    for r in range(1, len(COUNTS)):
+        for targets in reach:
+            if r in targets:
+                targets.update(reach[r])
+    return {
+        cell: frozenset(r for r in options[t] if assignment[t] in reach[r])
+        for cell, t in evidence.at.items()
+    }
 
 
 def opening(v):

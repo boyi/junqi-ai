@@ -32,7 +32,7 @@ def check(host, port):
     assert "TACTIC-001" in catalog["models"]
     model = next(
         m
-        for m in ("TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001")
+        for m in ("TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001")
         if m in catalog["models"]
     )
     for side in (0, 1):
@@ -46,11 +46,23 @@ def check(host, port):
     rec = api("review", log="TACTIC-001-vs-rule", game=1, side=0, ply=0, model="TACTIC-001")
     assert sum(choice[3] for choice in rec["choices"]) == 1
     assert abs(sum(choice[1] for choice in rec["choices"]) - 1) < 1e-5
-    if model in ("TACTIC-004", "TACTIC-005") and "TACTIC-003-cases" in catalog["logs"]:
+    if (
+        model in ("TACTIC-004", "TACTIC-005", "TACTIC-006")
+        and "TACTIC-003-cases" in catalog["logs"]
+    ):
         for game, ply, side in [(1, 37, 0), (2, 31, 0), (3, 34, 0), (4, 34, 0), (5, 33, 1)]:
             rec = api("review", log="TACTIC-003-cases", game=game, side=side, ply=ply, model=model)
             assert next(c[2] for c in rec["choices"] if c[3]) == 0
             assert abs(sum(c[2] for c in rec["choices"]) - 1) < 1e-5
+    if model == "TACTIC-006" and "TACTIC-005-cases" in catalog["logs"]:
+        for game, step, side in [(1, 42, 1), (2, 50, 0), (3, 44, 0), (4, 28, 0), (5, 43, 1)]:
+            rec = api(
+                "review", log="TACTIC-005-cases", game=game, side=side, ply=step - 1, model=model
+            )
+            chosen = next(c for c in rec["choices"] if c[3])
+            assert chosen[1] > 0 and chosen[2] == 0
+            if game == 2:
+                assert rec["beliefs"]["6"] == [11]
     client.close()
     print(f"http://{host}:{port}/junqi/ OK: keep-alive, page, origin, both colors, {model}, replay")
 

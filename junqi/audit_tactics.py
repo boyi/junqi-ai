@@ -8,6 +8,8 @@ from pathlib import Path
 from junqi.agents.baselines import threats
 from junqi.envs.game import Memory, private_setup, replay, rotate
 from junqi.models.belief import possibilities
+from junqi.search.evidence import Evidence
+from junqi.search.guard import Guard
 from junqi.training.storage import records
 
 
@@ -55,17 +57,51 @@ def inspect(v, action):
     return counts
 
 
-def audit(folder, player="a"):
+def inspect_deep(v, action):
+    """Check supported identities and the replies available before moving."""
+    guard = Guard(v, Evidence(v.history))
+    counts = Counter()
+    if guard.wins:
+        counts["certain_flag"] += 1
+        if action not in guard.wins:
+            counts["missed_certain_flag"] += 1
+    elif len(guard.danger) == 1 and guard.saves:
+        counts["certain_defence"] += 1
+        if action not in guard.saves:
+            counts["missed_certain_defence"] += 1
+    elif guard.mates:
+        counts["forced_flag_next"] += 1
+        if action not in guard.mates:
+            counts["missed_forced_flag_next"] += 1
+    for label, candidates in (
+        ("losing_attack", guard.losses),
+        ("quiet_hanging_piece", guard.hangs),
+        ("bomb_on_small_piece", guard.waste),
+    ):
+        if action in candidates and guard.allowed - candidates:
+            counts[label] += 1
+    return counts
+
+
+def inspect_game(rec, player="a", deep=False):
+    replay(rec)
+    side = rec["players"].index(player)
+    mem = Memory(private_setup(rec["initial"], side), side, rec["first"])
+    total = Counter(games=1)
+    for event in rec["events"]:
+        if event[0] == side:
+            v, action = mem.decision(), rotate(event[1:3], side)
+            total.update(inspect(v, action))
+            if deep:
+                total.update(inspect_deep(v, action))
+        mem.push(event)
+    return total
+
+
+def audit(folder, player="a", deep=False):
     total = Counter()
     for rec in records(folder / "replay.jsonl"):
-        replay(rec)
-        side = rec["players"].index(player)
-        mem = Memory(private_setup(rec["initial"], side), side, rec["first"])
-        total["games"] += 1
-        for event in rec["events"]:
-            if event[0] == side:
-                total.update(inspect(mem.decision(), rotate(event[1:3], side)))
-            mem.push(event)
+        total.update(inspect_game(rec, player, deep))
     return total
 
 
@@ -73,8 +109,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--player", choices=["a", "b"], default="a")
+    parser.add_argument("--deep", action="store_true")
     args = parser.parse_args()
     result = Counter()
     for folder in args.folders:
-        result.update(audit(folder, args.player))
+        result.update(audit(folder, args.player, args.deep))
     print(json.dumps(result, indent=2))

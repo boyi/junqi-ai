@@ -10,6 +10,7 @@ from junqi._engine import Game
 from junqi.envs.game import Memory, private_setup, rotate, view
 from junqi.models.policy import encode
 from junqi.search.evidence import Evidence
+from junqi.search.guard import Guard
 from junqi.search.networks import Ranks, Value
 from junqi.search.sampling import Sampler, opening
 
@@ -92,7 +93,14 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
-        self.ranks, self.value = Ranks(), Value()
+        self.guarded = payload["kind"] == "guarded"
+        self.ranks = Ranks()
+        if self.guarded:
+            from junqi.search.position import SpatialValue
+
+            self.value = SpatialValue()
+        else:
+            self.value = Value()
         for name in ("ranks", "value"):
             model = getattr(self, name)
             model.load_state_dict(payload[name])
@@ -115,8 +123,13 @@ class Search:
 
     @torch.no_grad()
     def refine(self, actor, v, prior):
-        # Never re-enable moves ruled out by the tactical policy. Save the
-        # budget in positions where there is no competitive alternative.
+        threshold = 0.08 * max(prior)
+        if not self.guarded and sum(p >= threshold for p in prior) < 2:
+            return prior
+        evidence = Evidence(v.history)
+        pred = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1).tolist()
+        if self.guarded:
+            prior = Guard(v, evidence).adjust(v, prior, evidence, pred)
         weights = dict(zip(v.actions, prior, strict=True))
         peak = max(prior)
         choices = sorted(
@@ -125,9 +138,7 @@ class Search:
         )[:3]
         if len(choices) < 2:
             return prior
-        evidence = Evidence(v.history)
-        pred = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1)
-        sampler = Sampler(evidence, pred.tolist())
+        sampler = Sampler(evidence, pred)
         rng = Random(crc32(str((v.board, v.history)).encode()))
         own = opening(v)
         root, tree = Node(v.actions, prior), {}
