@@ -22,14 +22,81 @@ def bucket(half):
     return crc32(bytes(min(half, mirrored))) % 10
 
 
-def deal(rng: Random, split: str):
+TRAIN_LAYOUTS = ("random", "fortress", "advanced")
+LAYOUTS = (*TRAIN_LAYOUTS, "flank", "center", "screen")
+
+
+def arrange(half, layout, rng):
+    """Rearrange only the owner's 30 cells, in canonical orientation."""
+    if layout not in LAYOUTS:
+        raise ValueError("unknown formation")
+    if layout == "random":
+        return
+    flag = half.index(12)
+    guards = (flag - 5, flag - 1, flag + 1)
+    spare = [i for i, rank in enumerate(half) if rank == 11 and i not in guards]
+    for i in guards:
+        if half[i] != 11:
+            j = spare.pop()
+            half[i], half[j] = half[j], half[i]
+    if layout == "fortress":
+        return
+
+    # Place bombs first. A later front-row swap can never bring a bomb forward.
+    fixed = set()
+
+    def place(i, rank):
+        if half[i] != rank:
+            src = rng.choice([j for j, r in enumerate(half) if r == rank and j not in fixed])
+            half[i], half[src] = half[src], half[i]
+        fixed.add(i)
+
+    if layout == "advanced":
+        place(rng.choice([5, 5, 5, 10]), 10)
+        place(rng.choice([9, 9, 9, 14]), 10)
+        front = [9, 8, rng.choice([6, 7, 7]), 1, 1]
+        rng.shuffle(front)
+        if rng.random() < 0.8:
+            front = sorted(front, key=lambda r: r == 1)
+        for i, rank in zip((0, 2, 4, 1, 3), front):
+            place(i, rank)
+        return
+
+    # The two fixed arrangements reproduce the opening traps in evaluations.
+    if layout == "flank":
+        front, bombs = [2, 1, 9, 1, 2], [5, 9]
+    elif layout == "center":
+        front, bombs = [2, 1, 2, 1, 2], [7, 9]
+    else:
+        # Lead with expendable pieces. Vary the centre and which file is supported.
+        left, right = rng.choices([2, 3, 4, 5], k=2)
+        middle = rng.choice([2, 3, 4, 5, 6, 7, 9, 9])
+        if left == right == middle and middle in (4, 5):
+            middle = 3
+        front = [left, 1, middle, 1, right]
+        bombs = [5, 9] if middle == 9 else [7, rng.choice([5, 9])]
+    for i in bombs:
+        place(i, 10)
+    for i, rank in enumerate(front):
+        place(i, rank)
+    if layout == "screen":
+        # Never imprison a senior officer or the last engineer in the other HQ.
+        other = 54 - flag
+        if half[other] in (1, 8, 9):
+            j = rng.choice([j for j in range(5, 25) if 2 <= half[j] <= 7])
+            half[other], half[j] = half[j], half[other]
+
+
+def deal(rng: Random, split: str, red="random", black="random"):
     from junqi._engine import formation
 
     ranges = {"train": range(8), "dev": [8], "test": [9]}
     halves = []
-    for _ in range(2):
+    for layout in (red, black):
         while True:
             half = formation(rng.getrandbits(64), 0)[30:]
+            arrange(half, layout, rng)
+            # Split only after the transformation, including the mirrored layout.
             if bucket(half) in ranges[split]:
                 halves.append(half)
                 break

@@ -961,7 +961,9 @@
       .then((data) => {
         names = data.pieces;
         for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
-        const preferred = ["TACTIC-003", "TACTIC-001"].find((id) => data.models.includes(id));
+        const preferred = ["TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
+          data.models.includes(id)
+        );
         if (preferred) $("model").value = preferred;
         for (let e of data.logs) $("exp").add(new Option(e, e));
         if (data.logs.includes(preferred)) $("exp").value = preferred;

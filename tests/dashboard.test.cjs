@@ -61,10 +61,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false } =
     events: [],
   };
   if (!review) {
-    assert.equal(
-      requests[0].data.model,
-      models.includes("TACTIC-003") ? "TACTIC-003" : "TACTIC-001"
-    );
+    assert.equal(requests[0].data.model, el("model").value);
     await respond("new", base);
   }
   async function begin() {
@@ -107,7 +104,18 @@ test("links open a recorded decision in the requested private view without creat
 });
 
 test("unknown logs open a normal game with the preferred available model", async (t) => {
-  await page(t, { query: "?log=other", models: ["TACTIC-001", "TACTIC-003"] });
+  const { el } = await page(t, { query: "?log=other", models: ["TACTIC-001", "TACTIC-003"] });
+  assert.equal(el("model").value, "TACTIC-003");
+});
+
+test("004 is preferred on new games while older models remain selectable", async (t) => {
+  const { el, requests } = await page(t, {
+    models: ["TACTIC-001", "TACTIC-003", "TACTIC-004", "rule"],
+  });
+  assert.equal(el("model").value, "TACTIC-004");
+  el("model").value = "TACTIC-003";
+  el("model").onchange();
+  assert.equal(requests[0].data.model, "TACTIC-003");
 });
 
 test("instant selection and preview keep DOM identity and roll back a rejected swap", async (t) => {

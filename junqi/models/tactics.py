@@ -23,10 +23,11 @@ INITIAL = dict(
 )
 
 
-def features(v):
+def features(v, targets=None):
     b = v.board
     danger = threats(v)
-    targets = [b.index(-12)] if -12 in b else [1, 3]
+    if targets is None:
+        targets = [b.index(-12)] if -12 in b else [1, 3]
     recent = [(e[1], e[2]) for e in v.history[-12:] if e[0] == 0]
     distances = [min(i // 5 + abs(i % 5 - j) for j in targets) for i in range(60)]
     result = []
