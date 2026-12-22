@@ -55,7 +55,10 @@ class Match:
         if side not in (0, 1) or first not in (0, 1):
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
-        self.initial = deal(SystemRandom(), "dev")
+        layouts = ["random", "random"]
+        if opponent == "TACTIC-004":
+            layouts[1 - side] = "advanced"
+        self.initial = deal(SystemRandom(), "dev", *layouts)
         self.game = Game(self.initial, first)
         self.events = []
         self.setup = True

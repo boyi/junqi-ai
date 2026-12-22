@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from junqi.agents.baselines import threats
-from junqi.envs.game import Memory, deal, private_setup, rotate
+from junqi.envs.game import LAYOUTS, Memory, deal, private_setup, rotate
 from junqi.models.policy import load_actor
 from junqi.training.games import Table, play
 from junqi.training.storage import append, version
@@ -46,7 +46,9 @@ def paired_ci(scores, seed):
     return np.quantile(means, [0.025, 0.975]).tolist()
 
 
-def duel(agent_a, agent_b, games, seed, out, split="dev", sample=False):
+def duel(
+    agent_a, agent_b, games, seed, out, split="dev", sample=False, red="random", black="random"
+):
     if games <= 0 or games % 2:
         raise ValueError("positive even game count required")
     torch.set_num_threads(1)
@@ -71,7 +73,7 @@ def duel(agent_a, agent_b, games, seed, out, split="dev", sample=False):
     for offset in range(0, games, 32):
         batch = []
         for i in range(offset // 2, min(offset + 32, games) // 2):
-            board = deal(draws, split)
+            board = deal(draws, split, red, black)
             for side in (0, 1):
                 players = (labels[side], labels[1 - side])
                 batch.append(Table(2 * i + side + 1, board, i % 2, players))
@@ -83,6 +85,7 @@ def duel(agent_a, agent_b, games, seed, out, split="dev", sample=False):
             score = 0.5 if winner == 2 else float(winner == side)
             scores.append(score)
             groups["first" if side == t.first else "second"].append(score)
+            groups["black" if side else "red"].append(score)
             flag = t.initial.index(-12 if side else 12)
             groups["left" if (59 - flag if side else flag) == 56 else "right"].append(score)
             reasons[reason] += 1
@@ -94,6 +97,8 @@ def duel(agent_a, agent_b, games, seed, out, split="dev", sample=False):
         seed=seed,
         split=split,
         sample=sample,
+        red=red,
+        black=black,
         games=games,
         code=version(),
         win=scores.count(1.0),
@@ -128,6 +133,8 @@ def main():
     parser.add_argument("--seed", type=int, default=10001)
     parser.add_argument("--split", choices=["dev", "test"], default="dev")
     parser.add_argument("--sample", action="store_true")
+    parser.add_argument("--red", choices=LAYOUTS, default="random")
+    parser.add_argument("--black", choices=LAYOUTS, default="random")
     print(json.dumps(duel(**vars(parser.parse_args())), indent=2))
 
 

@@ -16,9 +16,10 @@
 
 “棋谱复盘”读取本地 `experiments/*/replay.jsonl`。新环境可先运行下方对战命令生成棋谱。按局号、手数和执棋方查看原策略与另一模型的候选概率。只在该视角轮到行动时展示，● 表示实战选择。点开全知视角也只按当时的信息计算概率。训练样本另列优势、首个小批次的策略损失贡献和整轮更新前后的选择概率。
 
-页面优先选择已安装的 TACTIC-003，缺少它时使用随附的 TACTIC-001。下面的第一条命令可独立训练 003。只想看[五盘失误样例](docs/RESULTS.md#003-的失误复盘)时，可跳过训练，直接复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
+页面按 TACTIC-004、TACTIC-003、TACTIC-001 的顺序选择已安装的对手。仓库附带 001，下面两条训练命令分别生成 004 和 003。只想看[五盘失误样例](docs/RESULTS.md#003-的失误复盘)时，可跳过训练，直接复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
 
 ```sh
+python -m junqi.train --config configs/informed_ppo.yaml --out experiments/TACTIC-004
 python -m junqi.train --config configs/tactical_ppo.yaml --seed 19 --out experiments/TACTIC-003
 mkdir -p experiments
 cp -R examples/TACTIC-003-cases experiments/
@@ -62,6 +63,7 @@ python -m junqi.inspect_sample --experiment train-demo --game 1 --player 0 --ste
 |`self_play.yaml`|共享 MLP，当前版、历史快照和固定规则 AI 混合采样|
 |`history_ppo.yaml`|因果 Transformer 编码各自可见历史，长局开销较高|
 |`tactical_ppo.yaml`|随附策略的训练配置。额外使用公开的战术特征和可学习的初始权重|
+|`informed_ppo.yaml`|004 使用完整可见历史推断身份，在随机、三雷护旗和强化前排三类布阵上训练|
 
 默认 CPU、8 桌，整局收集，所以决策数会略超阈值。`--seed` 可改训练种子。`--resume` 只允许调整累计决策预算，按最后一个完整检查点恢复模型、优化器、历史池和随机数状态。每轮分执棋方回推 GAE。冻结对手的落子保留在公开历史中，只有当前策略的决策进入训练。打断采样不会记作和局。
 
@@ -74,7 +76,15 @@ python -m junqi.duel --agent-a junqi/web/tactical.pt --agent-b rule --games 64 -
 python -m junqi.duel --agent-a experiments/train-demo/actor.pt --agent-b rule --games 1024 --split test --seed 20001 --out experiments/after
 python -m junqi.duel --agent-a experiments/train-demo/versions/0.pt --agent-b rule --games 1024 --split test --seed 20001 --out experiments/before
 python -m junqi.compare experiments/after experiments/before
+
+python -m junqi.duel --agent-a experiments/TACTIC-004/actor.pt --agent-b experiments/TACTIC-003/actor.pt --games 4096 --split test --seed 61001 --out experiments/004-vs-003
+python -m junqi.audit_tactics experiments/004-vs-003
+python -m junqi.audit_tactics --player b experiments/004-vs-003
 ```
+
+对战默认双方随机布阵。`--red fortress --black fortress` 让双方用三颗地雷封住军旗的三个入口。`--red advanced --black advanced` 进一步调整前排军衔与两翼炸弹位置。先布阵，再按最终阵型划分数据集。每组两局只交换走棋策略，布阵与先手颜色完全相同。
+
+审计命令只用行动前的可见信息检查确定夺旗、能确定消除的单一威胁、有其他选择时仍必然单方面阵亡的进攻，以及同子连续五手往返。计数为零的项目不输出。原有 `mistakes.jsonl` 中的防守候选只表示有棋子可以攻击威胁子，不保证能拦住它。
 
 对手可以是 `random`、`rule` 或模型路径。默认取最高概率动作，`--sample` 改为采样。每组固定两份阵型与先手颜色，两策略互换执棋颜色，下一组换先手。得分率按胜 1、和 0.5、负 0 计算。置信区间对整组重采样 5,000 次。比较命令逐局核对布阵和先手。失误候选记在 `mistakes.jsonl`，其中 ply 从 0 起，复盘页输入 ply + 1。
 
@@ -96,4 +106,4 @@ events.append(game.step(action))
 
 `Player.distribution(own, side, first, events)` 返回绝对起终点到概率的映射。own 是长度 60 的己方初始布阵，只填己子正军衔，其他格为 0。红为 0、黑为 1。只传行动前已发生的公开事件，格式见 [规则与棋盘](docs/GAME_RULES.md)。模型与规则 AI 统一将自己旋转到下方，敌方未公开身份一律为暗子。代码不依赖其他棋类项目。
 
-当前版本训练走棋，开局按约束独立随机布阵。推断提示使用公开事件排除不相容的身份，未计全盘剩余数量。计划中的学习布阵、身份预测辅助损失、全局估值对照和长期多设备实验尚未实现或验证。
+004 的电脑开局用 `advanced` 规则独立布阵，玩家仍能自由换子。走棋使用 PPO 和确定性战术筛选，页面保留所有合法着，筛掉的走法概率为零。交战估计按剩余候选的初始数量加权，只对唯一司令、军旗等做确定性排除，未推断全盘联合分布。开局规则由人工设计，尚未训练布阵网络。

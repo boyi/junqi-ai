@@ -75,7 +75,7 @@ def play(tables, actors, rng, device="cpu", critic=None, sample=False):
                 v = view(p, obs, actions, hist[-2:])
                 choices[i] = rotate(v.actions[rule(v)], p)
                 continue
-            history = actors[name].encoder.history is not None
+            history = actors[name].encoder.history is not None or actors[name].informed
             prefix = hist if history else hist[-12:] if actors[name].prior is not None else ()
             groups[name].append((i, p, view(p, obs, actions, prefix)))
         for name, group in groups.items():
@@ -84,6 +84,7 @@ def play(tables, actors, rng, device="cpu", critic=None, sample=False):
                 [g[2] for g in group],
                 actor.encoder.history is not None,
                 tactical=actor.prior is not None,
+                informed=actor.informed,
             ).on(device)
             logits = actor(inputs)
             probs = logits.softmax(1)

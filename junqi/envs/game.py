@@ -22,14 +22,54 @@ def bucket(half):
     return crc32(bytes(min(half, mirrored))) % 10
 
 
-def deal(rng: Random, split: str):
+LAYOUTS = ("random", "fortress", "advanced")
+
+
+def arrange(half, layout, rng):
+    """Rearrange only the owner's 30 cells, in canonical orientation."""
+    if layout not in LAYOUTS:
+        raise ValueError("unknown formation")
+    if layout == "random":
+        return
+    flag = half.index(12)
+    guards = (flag - 5, flag - 1, flag + 1)
+    spare = [i for i, rank in enumerate(half) if rank == 11 and i not in guards]
+    for i in guards:
+        if half[i] != 11:
+            j = spare.pop()
+            half[i], half[j] = half[j], half[i]
+    if layout == "fortress":
+        return
+
+    # Place bombs first. A later front-row swap can never bring a bomb forward.
+    fixed = set()
+
+    def place(i, rank):
+        if half[i] != rank:
+            src = rng.choice([j for j, r in enumerate(half) if r == rank and j not in fixed])
+            half[i], half[src] = half[src], half[i]
+        fixed.add(i)
+
+    place(rng.choice([5, 5, 5, 10]), 10)
+    place(rng.choice([9, 9, 9, 14]), 10)
+    front = [9, 8, rng.choice([6, 7, 7]), 1, 1]
+    rng.shuffle(front)
+    if rng.random() < 0.8:
+        front = sorted(front, key=lambda r: r == 1)
+    for i, rank in zip((0, 2, 4, 1, 3), front):
+        place(i, rank)
+
+
+def deal(rng: Random, split: str, red="random", black="random"):
     from junqi._engine import formation
 
     ranges = {"train": range(8), "dev": [8], "test": [9]}
     halves = []
-    for _ in range(2):
+    for layout in (red, black):
         while True:
             half = formation(rng.getrandbits(64), 0)[30:]
+            arrange(half, layout, rng)
+            # Split only after the transformation, including the mirrored layout.
             if bucket(half) in ranges[split]:
                 halves.append(half)
                 break

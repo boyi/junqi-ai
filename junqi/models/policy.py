@@ -7,6 +7,7 @@ import torch
 from torch import nn
 
 from junqi.envs.game import CAMPS, BASES, View
+from junqi.models.informed import PRIOR, assess
 from junqi.models.tactics import INITIAL, features
 
 
@@ -24,21 +25,24 @@ class Inputs(NamedTuple):
         return Inputs(*(x.to(device) for x in self))
 
 
-def encode(views: list[View], history=False, pad=0, tactical=False) -> Inputs:
+def encode(views: list[View], history=False, pad=0, tactical=False, informed=False) -> Inputs:
     n = len(views)
     width = max(len(v.actions) for v in views) + pad
     actions = np.zeros((n, width, 2), dtype=np.int64)
     valid = np.zeros((n, width), dtype=bool)
     length = max(len(v.history) for v in views) + 1 if history else 0
     events = np.zeros((n, length, 7), dtype=np.int64)
-    extra = np.zeros((n, width, len(INITIAL) if tactical else 0), dtype=np.float32)
+    features_count = len(PRIOR) if informed else len(INITIAL) if tactical else 0
+    extra = np.zeros((n, width, features_count), dtype=np.float32)
     for i, v in enumerate(views):
         count = len(v.actions)
         if not count:
             raise ValueError("terminal position has no policy")
         actions[i, :count] = v.actions
         valid[i, :count] = True
-        if tactical:
+        if informed:
+            extra[i, :count], valid[i, :count] = assess(v)
+        elif tactical:
             extra[i, :count] = features(v)
         if history and v.history:
             # Reserve the first token for the empty prefix.
@@ -103,10 +107,14 @@ class Encoder(nn.Module):
 
 
 class Actor(nn.Module):
-    def __init__(self, history=False, tactical=False):
+    def __init__(self, history=False, tactical=False, informed=False):
         super().__init__()
         self.encoder = Encoder(history)
-        self.prior = nn.Parameter(torch.tensor(list(INITIAL.values()))) if tactical else None
+        self.informed = informed
+        prior = PRIOR if informed else INITIAL
+        self.prior = (
+            nn.Parameter(torch.tensor(list(prior.values()))) if tactical or informed else None
+        )
         self.head = nn.Sequential(
             nn.Linear(48 + 24, 48), nn.Tanh(), nn.Linear(48, 24), nn.Tanh(), nn.Linear(24, 1)
         )
@@ -145,9 +153,11 @@ class ProbeNet(nn.Module):
 def networks(kind):
     if kind == "probe":
         return ProbeNet(2), ProbeNet(1)
-    if kind not in ("mlp", "history", "tactical"):
+    if kind not in ("mlp", "history", "tactical", "informed"):
         raise ValueError(kind)
-    return Actor(kind == "history", kind == "tactical"), Critic(kind == "history")
+    return Actor(kind == "history", kind == "tactical", kind == "informed"), Critic(
+        kind == "history"
+    )
 
 
 def load_actor(path, device="cpu"):

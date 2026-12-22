@@ -8,9 +8,12 @@ from junqi.models.policy import encode, load_actor
 
 @torch.no_grad()
 def probabilities(actor, v):
-    x = encode([v], actor.encoder.history is not None, tactical=actor.prior is not None).on(
-        next(actor.parameters()).device
-    )
+    x = encode(
+        [v],
+        actor.encoder.history is not None,
+        tactical=actor.prior is not None,
+        informed=actor.informed,
+    ).on(next(actor.parameters()).device)
     return actor(x).softmax(1)[0].tolist()
 
 
