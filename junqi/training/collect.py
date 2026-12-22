@@ -4,7 +4,7 @@ import torch
 
 from junqi.algorithms.ppo import Rollout, gae
 from junqi.envs import probe
-from junqi.envs.game import LAYOUTS, deal, rotate
+from junqi.envs.game import TRAIN_LAYOUTS, deal, rotate
 from junqi.models.policy import encode
 from junqi.training.games import Table, draw_opponent, play
 
@@ -104,7 +104,7 @@ def collect(cfg, actors, critic, rng, start):
             opponents[enemy] += 1
             players = ("current", enemy) if i % 2 else (enemy, "current")
             mix = cfg.get("layout_weights")
-            layouts = rng.choices(LAYOUTS, weights=mix, k=2) if mix else ()
+            layouts = rng.choices(TRAIN_LAYOUTS, weights=mix, k=2) if mix else ()
             group.append(Table(i, deal(rng, "train", *layouts), ((i - 1) // 2) % 2, players))
         play(group, actors, rng, cfg["device"], critic, sample=True)
         count += sum(len(trace) for t in group for trace in t.traces)

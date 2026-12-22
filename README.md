@@ -67,6 +67,8 @@ python -m junqi.inspect_sample --experiment train-demo --game 1 --player 0 --ste
 
 默认 CPU、8 桌，整局收集，所以决策数会略超阈值。`--seed` 可改训练种子。`--resume` 只允许调整累计决策预算，按最后一个完整检查点恢复模型、优化器、历史池和随机数状态。每轮分执棋方回推 GAE。冻结对手的落子保留在公开历史中，只有当前策略的决策进入训练。打断采样不会记作和局。
 
+TACTIC 系列共享策略参数，使用局部价值网络和 PPO 自博弈，接近共享参数的 IPPO。004 配置使用 24 桌。采样按双方各自的可见历史构造输入，价值网络只看己方观察。训练通过 GAE 估计优势，用新旧走法概率比计算 PPO 裁剪损失。完整棋盘只供裁判和赛后核查使用。
+
 `actor.pt` 仅含策略，`checkpoint.pt` 用于续训，`versions/N.pt` 是第 N+1 轮采样时的策略。生效配置、源码摘要、速度和更新统计在 `config.yaml` 与 `metrics.jsonl` 中。每轮首局各受训方前三步记入 `samples.jsonl`。核查命令独立重建概率，按标量复算 GAE 与 PPO 裁剪项。完整 `replay.jsonl` 含双方布阵，不能发给实战参与者。
 
 ## 同阵换边
@@ -80,6 +82,9 @@ python -m junqi.compare experiments/after experiments/before
 python -m junqi.duel --agent-a experiments/TACTIC-004/actor.pt --agent-b experiments/TACTIC-003/actor.pt --games 4096 --split test --seed 61001 --out experiments/004-vs-003
 python -m junqi.audit_tactics experiments/004-vs-003
 python -m junqi.audit_tactics --player b experiments/004-vs-003
+python -m junqi.benchmark.opening --layout advanced --opponent flank
+python -m junqi.benchmark.opening --layout screen --opponent flank
+python -m junqi.benchmark.opening --layout screen --opponent center
 ```
 
 对战默认双方随机布阵。`--red fortress --black fortress` 让双方用三颗地雷封住军旗的三个入口。`--red advanced --black advanced` 进一步调整前排军衔与两翼炸弹位置。先布阵，再按最终阵型划分数据集。每组两局只交换走棋策略，布阵与先手颜色完全相同。
@@ -106,4 +111,4 @@ events.append(game.step(action))
 
 `Player.distribution(own, side, first, events)` 返回绝对起终点到概率的映射。own 是长度 60 的己方初始布阵，只填己子正军衔，其他格为 0。红为 0、黑为 1。只传行动前已发生的公开事件，格式见 [规则与棋盘](docs/GAME_RULES.md)。模型与规则 AI 统一将自己旋转到下方，敌方未公开身份一律为暗子。代码不依赖其他棋类项目。
 
-004 的电脑开局用 `advanced` 规则独立布阵，玩家仍能自由换子。走棋使用 PPO 和确定性战术筛选，页面保留所有合法着，筛掉的走法概率为零。交战估计按剩余候选的初始数量加权，只对唯一司令、军旗等做确定性排除，未推断全盘联合分布。开局规则由人工设计，尚未训练布阵网络。
+004 的电脑开局用 `screen` 规则独立布阵，玩家仍能自由换子。走棋使用 PPO 和确定性战术筛选，页面保留所有合法着，筛掉的走法概率为零。交战估计按剩余候选的初始数量加权，只对唯一司令、军旗等做确定性排除，未推断全盘联合分布。开局规则由人工设计，尚未训练布阵网络。

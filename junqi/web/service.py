@@ -57,7 +57,7 @@ class Match:
         self.side, self.first, self.opponent = side, first, opponent
         layouts = ["random", "random"]
         if opponent == "TACTIC-004":
-            layouts[1 - side] = "advanced"
+            layouts[1 - side] = "screen"
         self.initial = deal(SystemRandom(), "dev", *layouts)
         self.game = Game(self.initial, first)
         self.events = []

@@ -10,6 +10,7 @@ import torch
 from junqi._engine import Game, formation
 from junqi.agents.inference import probabilities
 from junqi.audit_tactics import inspect
+from junqi.benchmark.opening import benchmark
 from junqi.envs.game import View, bucket, deal, private_setup, reconstruct, rotate
 from junqi.models.belief import possibilities
 from junqi.models.informed import assess, exchange
@@ -143,12 +144,47 @@ def test_automated_layout_uses_only_the_computer_half(side, monkeypatch):
     monkeypatch.setattr("junqi.web.service.SystemRandom", lambda: Random(42))
     match = Match(side, 0, "TACTIC-004")
     computer = match.initial[30:] if side else [-x for x in match.initial[:30][::-1]]
-    assert_layout(computer)
+    assert_screen(computer)
     before = computer.copy()
     a, b = (25, 26) if side else (30, 31)
     state = match.update(dict(op="swap", action=[a, b]), {})
     assert state["cells"].count(-13) == 25
     assert before == (match.initial[30:] if side else [-x for x in match.initial[:30][::-1]])
+
+
+def assert_screen(half):
+    flag = half.index(12)
+    assert all(half[i] == 11 for i in (flag - 5, flag - 1, flag + 1))
+    assert half[54 - flag] not in (1, 8, 9)
+    assert 2 <= half[0] <= 5 and 2 <= half[4] <= 5
+    assert half[1] == half[3] == 1
+    assert sum(half[i] == 10 for i in (5, 7, 9)) == 2
+
+
+def test_screen_and_bomb_traps_are_legal_and_reproducible():
+    rng = Random(19)
+    positions = set()
+    for trap in ("flank", "center"):
+        for _ in range(100):
+            board = deal(rng, "test", "screen", trap)
+            Game(board)
+            red, black = board[30:], [-x for x in board[:30][::-1]]
+            assert bucket(red) == bucket(black) == 9
+            assert_screen(red)
+            positions.add(tuple(i for i, rank in enumerate(red) if rank == 10))
+            assert black[:5] == [2, 1, 9 if trap == "flank" else 2, 1, 2]
+            assert black[5 if trap == "flank" else 7] == black[9] == 10
+    assert positions == {(5, 7), (5, 9), (7, 9)}
+
+
+def test_paired_layout_benchmark():
+    model = ROOT / "junqi/web/tactical.pt"
+    result = benchmark(model, "screen", "flank", games=4)
+    counts = result["outcomes"]
+    assert counts["win"] + counts["draw"] + counts["loss"] == 4
+    assert result["score"] == (counts["win"] + counts["draw"] / 2) / 4
+    with pytest.raises(ValueError):
+        benchmark(model, "screen", "center", games=3)
 
 
 def test_estimates_agree_with_every_referee_matchup():
