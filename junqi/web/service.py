@@ -15,6 +15,12 @@ from junqi.models.belief import possibilities
 from junqi.models.policy import load_actor
 from junqi.training.storage import records
 
+BUNDLED = {
+    "TACTIC-005": Path(__file__).with_name("search.pt"),
+    "TACTIC-004": Path(__file__).with_name("informed.pt"),
+    "TACTIC-001": Path(__file__).with_name("tactical.pt"),
+}
+
 
 @lru_cache(12)
 def model(path, mtime):
@@ -56,7 +62,7 @@ class Match:
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
         layouts = ["random", "random"]
-        if opponent == "TACTIC-004":
+        if opponent in ("TACTIC-004", "TACTIC-005"):
             layouts[1 - side] = "screen"
         self.initial = deal(SystemRandom(), "dev", *layouts)
         self.game = Game(self.initial, first)
@@ -133,7 +139,8 @@ class Service:
             self.logs[folder.name] = folder
             if (folder / "actor.pt").is_file():
                 self.files[folder.name] = folder / "actor.pt"
-        self.files.setdefault("TACTIC-001", Path(__file__).with_name("tactical.pt"))
+        for name, path in BUNDLED.items():
+            self.files.setdefault(name, path)
         return dict(models=[*self.files, "rule"], logs=list(self.logs), pieces=PIECES)
 
     def historical(self, folder, rec, side, files):
@@ -143,10 +150,9 @@ class Service:
         if name in ("a", "b"):
             info = json.loads((folder / "evaluation.json").read_text())
             path = Path(info[name]).resolve()
-            if (
-                not path.is_relative_to(self.root.resolve())
-                and path != Path(__file__).with_name("tactical.pt").resolve()
-            ):
+            if not path.is_relative_to(self.root.resolve()) and path not in {
+                model.resolve() for model in BUNDLED.values()
+            }:
                 return None
         else:
             version = rec["version"] if name == "current" else int(name[1:])

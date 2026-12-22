@@ -1,4 +1,5 @@
 .venv/
+.dev-agent-config/
 __pycache__/
 *.so
 *.pyd

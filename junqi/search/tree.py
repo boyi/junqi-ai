@@ -1,0 +1,156 @@
+"""Single-observer search. Only the simulator sees a complete sampled board."""
+
+from math import exp, sqrt
+from random import Random
+from zlib import crc32
+
+import torch
+
+from junqi._engine import Game
+from junqi.envs.game import Memory, private_setup, rotate, view
+from junqi.models.policy import encode
+from junqi.search.evidence import Evidence
+from junqi.search.networks import Ranks, Value
+from junqi.search.sampling import Sampler, opening
+
+
+class Node:
+    """PUCT statistics for one public event prefix, shared across hidden worlds."""
+
+    def __init__(self, actions, prior):
+        self.edges = [(a, p) for a, p in zip(actions, prior) if p > 0]
+        self.visits = dict.fromkeys(actions, 0)
+        self.total = dict.fromkeys(actions, 0.0)
+
+    def select(self):
+        scale = 1.25 * sqrt(1 + sum(self.visits.values()))
+
+        def score(edge):
+            a, p = edge
+            return (self.total[a] + 0.5 + scale * p) / (1 + self.visits[a])
+
+        move = max(self.edges, key=score)[0]
+        self.visits[move] += 1
+        return move
+
+
+class Simulation:
+    """Replay the public prefix to restore all referee state, including draws."""
+
+    def __init__(self, initial, history):
+        first = history[0][0] if history else 0
+        self.game = Game(initial, first)
+        self.opponent = Memory(private_setup(initial, 1), 1, first)
+        for p, i, j, result, _, red, black in history:
+            event = self.game.step((i, j))
+            if event != [p, i, j, result, red, black]:
+                raise ValueError("sample contradicts the public transcript")
+            self.opponent.push(event)
+        self.history = list(history)
+        self.prefix = ()
+        self.path = []
+
+    def move(self, action):
+        game = self.game
+        side = game.current_player()
+        i, j = rotate(action, side)
+        board = game.get_observation(0)[0]
+        event = game.step((i, j))
+        self.opponent.push(event)
+        own = board[j] if side else board[i]
+        self.history.append((side, i, j, event[3], own, *event[4:]))
+        self.prefix += (tuple(event),)
+
+    def decision(self):
+        if self.game.current_player():
+            return self.opponent.decision()
+        return view(0, self.game.get_observation(0), self.game.get_legal_actions(), self.history)
+
+
+def evaluate(actor, sims, tree):
+    """Use the opponent's own masked observation to model its greedy reply."""
+    live = [s for s in sims if not s.game.is_terminal()]
+    if not live:
+        return
+    away = live[0].game.current_player()
+    views = [s.decision() for s in live]
+    inputs = encode(views, informed=True).on(next(actor.parameters()).device)
+    scores = actor(inputs).softmax(1).tolist()
+    for sim, v, probs in zip(live, views, scores):
+        if away:
+            action = v.actions[max(range(len(v.actions)), key=probs.__getitem__)]
+        else:
+            if sim.prefix not in tree:
+                tree[sim.prefix] = Node(v.actions, probs)
+            node = tree[sim.prefix]
+            action = node.select()
+            sim.path.append((node, action))
+        sim.move(action)
+
+
+class Search:
+    """Paired root alternatives, sampled replies, then a second own decision."""
+
+    def __init__(self, payload):
+        self.ranks, self.value = Ranks(), Value()
+        for name in ("ranks", "value"):
+            model = getattr(self, name)
+            model.load_state_dict(payload[name])
+            model.eval()
+
+    def backup(self, sims):
+        boards = []
+        for sim in sims:
+            if not sim.game.is_terminal():
+                board, turn, _ = sim.game.get_global_state()
+                boards.append(board + [1 - 2 * turn])
+        values = iter(self.value(torch.tensor(boards)).sigmoid().tolist() if boards else [])
+        for sim in sims:
+            if sim.game.is_terminal():
+                value = (1 + sim.game.get_rewards()[0]) / 2
+            else:
+                value = next(values)
+            for node, move in sim.path:
+                node.total[move] += value
+
+    @torch.no_grad()
+    def refine(self, actor, v, prior):
+        # Never re-enable moves ruled out by the tactical policy. Save the
+        # budget in positions where there is no competitive alternative.
+        weights = dict(zip(v.actions, prior, strict=True))
+        peak = max(prior)
+        choices = sorted(
+            (a for a in v.actions if weights[a] >= 0.08 * peak),
+            key=lambda a: (-round(weights[a], 6), a),
+        )[:3]
+        if len(choices) < 2:
+            return prior
+        evidence = Evidence(v.history)
+        pred = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1)
+        sampler = Sampler(evidence, pred.tolist())
+        rng = Random(crc32(str((v.board, v.history)).encode()))
+        own = opening(v)
+        root, tree = Node(v.actions, prior), {}
+        # Use identical worlds across alternatives to reduce comparison noise.
+        # Back up each batch before selecting the next batch of continuations.
+        for _ in range(2):
+            sims = []
+            for _ in range(2):
+                initial = own.copy()
+                for i, rank in sampler.draw(rng).items():
+                    initial[i] = -rank
+                for move in choices:
+                    sim = Simulation(initial, v.history)
+                    sim.move(move)
+                    root.visits[move] += 1
+                    sim.path.append((root, move))
+                    sims.append(sim)
+            for _ in range(3):
+                evaluate(actor, sims, tree)
+            self.backup(sims)
+        q = {a: root.total[a] / root.visits[a] for a in choices}
+        baseline = sum(q.values()) / len(q)
+        for a in choices:
+            weights[a] *= exp(7 * (q[a] - baseline))
+        total = sum(weights.values())
+        return [weights[a] / total for a in v.actions]

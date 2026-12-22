@@ -1,6 +1,6 @@
 # 双人暗棋 AI
 
-5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch PPO 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。随附约 142 KiB 的 [TACTIC-001 策略](junqi/web/tactical.pt)，在预留阵库对规则 AI 的 1,024 局中取得 681 胜、343 负。[实测报告](docs/RESULTS.md) 列出了训练前的对照和三个训练种子的结果。
+5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-005](junqi/web/search.pt) 在 004 的 PPO 策略上增加暗子推断和四步搜索。在四种阵型的 2,304 局同阵换边测试中，对 004 的得分率为 61.98%。[实测报告](docs/RESULTS.md) 包含各阵型成绩、测试方法和局限。
 
 ## 直接对局
 
@@ -16,7 +16,7 @@
 
 “棋谱复盘”读取本地 `experiments/*/replay.jsonl`。新环境可先运行下方对战命令生成棋谱。按局号、手数和执棋方查看原策略与另一模型的候选概率。只在该视角轮到行动时展示，● 表示实战选择。点开全知视角也只按当时的信息计算概率。训练样本另列优势、首个小批次的策略损失贡献和整轮更新前后的选择概率。
 
-页面按 TACTIC-004、TACTIC-003、TACTIC-001 的顺序选择已安装的对手。仓库附带 001，下面两条训练命令分别生成 004 和 003。只想看[五盘失误样例](docs/RESULTS.md#003-的失误复盘)时，可跳过训练，直接复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
+页面按 TACTIC-005、TACTIC-004、TACTIC-003、TACTIC-001 的顺序选择已安装的对手。仓库附带 005、004 和 001，可直接开局。下方两条训练命令可选，分别生成 004 和 003。只想看[五盘失误样例](docs/RESULTS.md#003-的失误复盘)时，可跳过训练，直接复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
 
 ```sh
 python -m junqi.train --config configs/informed_ppo.yaml --out experiments/TACTIC-004
@@ -67,9 +67,26 @@ python -m junqi.inspect_sample --experiment train-demo --game 1 --player 0 --ste
 
 默认 CPU、8 桌，整局收集，所以决策数会略超阈值。`--seed` 可改训练种子。`--resume` 只允许调整累计决策预算，按最后一个完整检查点恢复模型、优化器、历史池和随机数状态。每轮分执棋方回推 GAE。冻结对手的落子保留在公开历史中，只有当前策略的决策进入训练。打断采样不会记作和局。
 
-TACTIC 系列共享策略参数，使用局部价值网络和 PPO 自博弈，接近共享参数的 IPPO。004 配置使用 24 桌。采样按双方各自的可见历史构造输入，价值网络只看己方观察。训练通过 GAE 估计优势，用新旧走法概率比计算 PPO 裁剪损失。完整棋盘只供裁判和赛后核查使用。
+TACTIC-001 至 004 共享双方策略参数，使用局部价值网络和 PPO 自博弈，接近共享参数的 IPPO。004 配置使用 24 桌。采样按双方各自的可见历史构造输入，价值网络只看己方观察。训练通过 GAE 估计优势，用新旧走法概率比计算 PPO 裁剪损失。完整棋盘只供裁判和赛后核查使用。
 
 `actor.pt` 仅含策略，`checkpoint.pt` 用于续训，`versions/N.pt` 是第 N+1 轮采样时的策略。生效配置、源码摘要、速度和更新统计在 `config.yaml` 与 `metrics.jsonl` 中。每轮首局各受训方前三步记入 `samples.jsonl`。核查命令独立重建概率，按标量复算 GAE 与 PPO 裁剪项。完整 `replay.jsonl` 含双方布阵，不能发给实战参与者。
+
+## 复现 005 的搜索模型
+
+下方命令先冻结随附的 004，让它在训练阵库中自博弈 8,192 局。再用已结束棋局中的真实身份和结果训练两个独立模型。训练数据和输出目录须使用新路径。
+
+```sh
+python -m junqi.search.selfplay --policy junqi/web/informed.pt --out experiments/005-data/games.jsonl
+python -m junqi.search.train --policy junqi/web/informed.pt --games experiments/005-data/games.jsonl --out experiments/005-trained
+python -m junqi.duel --agent-a junqi/web/search.pt --agent-b junqi/web/informed.pt --games 768 --split test --seed 92001 --red screen --black screen --out experiments/test-005-screen
+python -m junqi.audit_tactics experiments/test-005-screen
+```
+
+第三条命令对比随附权重。将 `--agent-a` 改成 `experiments/005-trained/actor.pt` 可测新训练的版本。把双方阵型改成 `random` 可复现随机阵，改成 `advanced` 或 `fortress` 时各跑 384 局。每次换一个新输出目录。
+
+005 的对局接口仍然只收己方布阵与截至当前的公开记录。身份网络估计 25 枚敌子各自的军衔，按起始位置、移动、交战、亮旗和总数约束分配身份。已阵亡的棋子也占用名额。搜索从推测的初始布阵重放到当前手，保留连续未交战手数及已公开的军旗。模拟对手只能看它自己的棋子和公开信息。
+
+004 的战术筛选先排除确定失误。余下走法中，取概率至少为最高值 8% 的前三名。只有一个候选时直接沿用 004。否则在相同的四份采样布阵上分别模拟，最多走四个半回合。对手按 004 应对，己方第二次决策按公开事件序列共享搜索节点，用 PUCT 结合策略先验、访问次数和回传得分选着。每两份布阵更新一次统计量。终局用实际胜和负计分，未终局由局面网络评估采样棋盘，再用平均得分调整根节点走法权重。复盘中的走法概率是归一化后的选择权重，不能解读为胜率。
 
 ## 同阵换边
 
@@ -103,7 +120,7 @@ from junqi._engine import Game, formation
 initial = formation(21, 35)
 game = Game(initial, 0)
 own = private_setup(initial, 0)
-player = Player("junqi/web/tactical.pt")
+player = Player("junqi/web/search.pt")
 events = []
 action = player.choose(own, 0, 0, events)
 events.append(game.step(action))
@@ -111,4 +128,4 @@ events.append(game.step(action))
 
 `Player.distribution(own, side, first, events)` 返回绝对起终点到概率的映射。own 是长度 60 的己方初始布阵，只填己子正军衔，其他格为 0。红为 0、黑为 1。只传行动前已发生的公开事件，格式见 [规则与棋盘](docs/GAME_RULES.md)。模型与规则 AI 统一将自己旋转到下方，敌方未公开身份一律为暗子。代码不依赖其他棋类项目。
 
-004 的电脑开局用 `screen` 规则独立布阵，玩家仍能自由换子。走棋使用 PPO 和确定性战术筛选，页面保留所有合法着，筛掉的走法概率为零。交战估计按剩余候选的初始数量加权，只对唯一司令、军旗等做确定性排除，未推断全盘联合分布。开局规则由人工设计，尚未训练布阵网络。
+004 和 005 的电脑开局用 `screen` 规则独立布阵，玩家仍能自由换子。页面保留所有合法着，筛掉的走法概率为零。004 的交战估计按剩余候选的初始数量加权。005 在此基础上采样符合约束的整套阵型。开局规则由人工设计，尚未训练布阵网络。
