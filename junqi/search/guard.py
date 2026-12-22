@@ -6,6 +6,7 @@ from junqi._engine import moves
 from junqi.agents.baselines import threats
 from junqi.envs.game import CAMPS
 from junqi.models.informed import exchange
+from junqi.search.defence import camp_prior
 from junqi.search.evidence import ORIGINS, combat, turns
 from junqi.search.sampling import supported
 
@@ -159,7 +160,7 @@ class Guard:
             risks[i, j] = risk
         return risks
 
-    def adjust(self, v, prior, evidence, prediction):
+    def adjust(self, v, prior, evidence, prediction, *, defend=False):
         # The old mask can force a now disproved defence. Fall back only
         # within the narrowed legal set when no old probability remains.
         live = {a for a, p in zip(v.actions, prior) if p > 0}
@@ -193,5 +194,7 @@ class Guard:
                 if j in self.danger:
                     delta += 3 * remove
             weights.append((p or 1.0) * exp(delta - 6 * risks.get((i, j), 0)))
+        if defend:
+            weights = camp_prior(v, self, weights, risks)
         total = sum(weights)
         return [w / total for w in weights]

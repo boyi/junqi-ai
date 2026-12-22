@@ -162,7 +162,7 @@ def networks(kind):
 
 def load_actor(path, device="cpu"):
     payload = torch.load(path, map_location=device, weights_only=True)
-    search = payload["kind"] in ("search", "guarded")
+    search = payload["kind"] in ("search", "guarded", "defended")
     actor = networks("informed" if search else payload["kind"])[0].to(device)
     actor.load_state_dict(payload["actor"])
     if search:

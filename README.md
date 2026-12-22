@@ -1,6 +1,6 @@
 # 双人暗棋 AI
 
-5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-006](junqi/web/guarded.pt) 在 005 的信息集搜索上增加全局军衔约束、旗边防守和卷积估值。[实测报告](docs/RESULTS.md) 包含各阵型成绩、测试方法和局限。AI 对战成绩不能直接代表真人胜率。
+5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-007](junqi/web/defended.pt) 沿用 006 的信息集搜索和卷积估值，在敌方迫近时加强旗前行营防守。[实测报告](docs/RESULTS.md) 包含各阵型成绩、测试方法和局限。AI 对战成绩不能直接代表真人胜率。
 
 ## 直接对局
 
@@ -16,7 +16,7 @@
 
 “棋谱复盘”读取本地 `experiments/*/replay.jsonl`。新环境可先运行下方对战命令生成棋谱。按局号、手数和执棋方查看原策略与另一模型的候选概率。只在该视角轮到行动时展示，● 表示实战选择。点开全知视角也只按当时的信息计算概率。训练样本另列优势、首个小批次的策略损失贡献和整轮更新前后的选择概率。
 
-页面默认选 006，仍可选 005、004、001 和规则 AI。下方两条训练命令可选，分别生成 004 和 003。复盘样例只需复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
+页面默认选 007，仍可选 006、005、004、001 和规则 AI。下方两条训练命令可选，分别生成 004 和 003。复盘样例只需复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
 
 ```sh
 python -m junqi.train --config configs/informed_ppo.yaml --out experiments/TACTIC-004
@@ -89,6 +89,17 @@ python -m junqi.audit_tactics experiments/test-005-screen
 
 004 的战术筛选先排除确定失误。余下走法中，取概率至少为最高值 8% 的前三名。只有一个候选时直接沿用 004。否则在相同的四份采样布阵上分别模拟，最多走四个半回合。对手按 004 应对，己方第二次决策按公开事件序列共享搜索节点，用 PUCT 结合策略先验、访问次数和回传得分选着。每两份布阵更新一次统计量。终局用实际胜和负计分，未终局由局面网络评估采样棋盘，再用平均得分调整根节点走法权重。复盘中的走法概率是归一化后的选择权重，不能解读为胜率。
 
+## 复测 007
+
+007 与 006 使用同一套网络参数。检查点的 `kind` 从 `guarded` 改为 `defended`，启用旗前行营防守。按下列命令复测网站阵型。将双方阵型同时改为 `random`、`fortress` 或 `advanced`，并更换输出目录，可以复测其余三组。
+
+```sh
+python -m junqi.duel --agent-a junqi/web/defended.pt --agent-b junqi/web/guarded.pt --games 256 --seed 107001 --split test --red screen --black screen --out experiments/007-holdout-screen
+python -m junqi.audit_tactics --deep experiments/007-holdout-screen
+python -m junqi.audit_tactics --deep --player b experiments/007-holdout-screen
+python -m junqi.human --model TACTIC-007
+```
+
 ## 复现 006 和人机评估
 
 沿用 005 的训练棋谱和分组，训练卷积网络估计双方局面。005 的身份网络与策略保持冻结。双方交换并旋转棋盘后，模型的得分方向也会反转。
@@ -138,7 +149,7 @@ from junqi._engine import Game, formation
 initial = formation(21, 35)
 game = Game(initial, 0)
 own = private_setup(initial, 0)
-player = Player("junqi/web/guarded.pt")
+player = Player("junqi/web/defended.pt")
 events = []
 action = player.choose(own, 0, 0, events)
 events.append(game.step(action))
@@ -146,4 +157,4 @@ events.append(game.step(action))
 
 `Player.distribution(own, side, first, events)` 返回绝对起终点到概率的映射。own 是长度 60 的己方初始布阵，只填己子正军衔，其他格为 0。红为 0、黑为 1。只传行动前已发生的公开事件，格式见 [规则与棋盘](docs/GAME_RULES.md)。模型与规则 AI 统一将自己旋转到下方，敌方未公开身份一律为暗子。代码不依赖其他棋类项目。
 
-004、005、006 的电脑开局用 `screen` 规则独立布阵，玩家仍能自由换子。页面保留所有合法着，筛掉的走法概率为零。004 的交战估计按剩余候选的初始数量加权。005 在此基础上采样符合约束的整套阵型。006 还检查每种候选身份能否与其余 24 枚棋子同时成立。开局规则由人工设计，尚未训练布阵网络。
+004、005、006、007 的电脑开局用 `screen` 规则独立布阵，玩家仍能自由换子。页面保留所有合法着，筛掉的走法概率为零。004 的交战估计按剩余候选的初始数量加权。005 在此基础上采样符合约束的整套阵型。006 还检查每种候选身份能否与其余 24 枚棋子同时成立。开局规则由人工设计，尚未训练布阵网络。
