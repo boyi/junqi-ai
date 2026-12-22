@@ -108,11 +108,11 @@ test("unknown logs open a normal game with the preferred available model", async
   assert.equal(el("model").value, "TACTIC-003");
 });
 
-test("006 defaults to private play and consent applies to one game only", async (t) => {
+test("007 defaults to private play and consent applies to one game only", async (t) => {
   const { el, requests, respond, base } = await page(t, {
-    models: ["TACTIC-005", "TACTIC-006", "rule"],
+    models: ["TACTIC-005", "TACTIC-006", "TACTIC-007", "rule"],
   });
-  assert.equal(el("model").value, "TACTIC-006");
+  assert.equal(el("model").value, "TACTIC-007");
   assert.equal(el("volunteer").checked, false);
   el("volunteer").checked = true;
   el("begin").click();

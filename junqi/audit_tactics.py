@@ -88,12 +88,21 @@ def inspect_game(rec, player="a", deep=False):
     side = rec["players"].index(player)
     mem = Memory(private_setup(rec["initial"], side), side, rec["first"])
     total = Counter(games=1)
-    for event in rec["events"]:
+    for k, event in enumerate(rec["events"]):
         if event[0] == side:
             v, action = mem.decision(), rotate(event[1:3], side)
             total.update(inspect(v, action))
             if deep:
                 total.update(inspect_deep(v, action))
+                # Descriptive only. A win or a counterattack may justify
+                # allowing an incursion. Never feed the reply to the policy.
+                if k + 1 < len(rec["events"]):
+                    reply = rotate(rec["events"][k + 1][1:3], side)
+                    camp = v.board.index(12) - 10
+                    if reply[1] == camp:
+                        total["enemy_entered_flag_camp"] += 1
+                        if any(j == camp for _, j in v.actions):
+                            total["could_occupy_camp_first"] += 1
         mem.push(event)
     return total
 

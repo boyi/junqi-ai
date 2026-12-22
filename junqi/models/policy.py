@@ -1,5 +1,9 @@
 """Separate actor and critic. Neither receives the referee's full state."""
 
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -161,8 +165,23 @@ def networks(kind):
 
 
 def load_actor(path, device="cpu"):
-    payload = torch.load(path, map_location=device, weights_only=True)
-    search = payload["kind"] in ("search", "guarded")
+    # The 007 manifest pins the same 006 tensors while opting into a new
+    # search strategy. Load exactly the bytes whose digest we checked.
+    if isinstance(path, (str, Path)) and Path(path).suffix == ".json":
+        manifest = Path(path)
+        spec = json.loads(manifest.read_text())
+        if spec.get("kind") != "defended" or spec.get("weights") != "guarded.pt":
+            raise ValueError("unsupported policy manifest")
+        data = manifest.with_name(spec["weights"]).read_bytes()
+        if sha256(data).hexdigest() != spec.get("sha256"):
+            raise ValueError("wrong base weights for defended policy")
+        payload = torch.load(BytesIO(data), map_location=device, weights_only=True)
+        if payload["kind"] != "guarded":
+            raise ValueError("expected guarded policy")
+        payload["kind"] = "defended"
+    else:
+        payload = torch.load(path, map_location=device, weights_only=True)
+    search = payload["kind"] in ("search", "guarded", "defended")
     actor = networks("informed" if search else payload["kind"])[0].to(device)
     actor.load_state_dict(payload["actor"])
     if search:

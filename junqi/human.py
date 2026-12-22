@@ -142,7 +142,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--folder", type=Path, default=directory())
-    parser.add_argument("--model", choices=BUNDLED, default="TACTIC-006")
+    parser.add_argument("--model", choices=BUNDLED, default="TACTIC-007")
     args = parser.parse_args()
     path = BUNDLED[args.model]
     print(

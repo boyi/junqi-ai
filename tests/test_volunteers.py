@@ -1,19 +1,20 @@
 import json
 from random import Random
 
+import pytest
 import torch
 
 from junqi.human import engine_version, fingerprint, summarize
 from junqi.web.service import BUNDLED, Service
 
 
-def test_voluntary_storage_private_idempotent_and_separate(tmp_path, monkeypatch):
+@pytest.mark.parametrize("model", ["TACTIC-006", "TACTIC-007"])
+def test_voluntary_storage_private_idempotent_and_separate(tmp_path, monkeypatch, model):
     torch.set_num_threads(1)
     folder = tmp_path / "private"
     monkeypatch.setenv("JUNQI_STUDY", str(folder))
     monkeypatch.setattr("junqi.web.service.SystemRandom", lambda: Random(127))
     service = Service(tmp_path / "public")
-    model = "TACTIC-006"
     assert model in service.catalog()["models"]
 
     def begin(**extra):
