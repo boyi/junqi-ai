@@ -1,0 +1,65 @@
+"""Keep the existing Python file server and proxy only the Junqi POST route."""
+
+import argparse
+from functools import partial
+from http.client import HTTPConnection, HTTPException
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+
+
+class GameSite(SimpleHTTPRequestHandler):
+    def do_POST(self):
+        if self.path != "/junqi/api":
+            return self.send_error(404)
+        address, port = self.connection.getsockname()[:2]
+        host = f"{address}:{port}"
+        if (
+            self.headers.get("Host") != host
+            or self.headers.get("Origin", f"http://{host}") != f"http://{host}"
+        ):
+            return self.send_error(403)
+        if self.headers.get_content_type() != "application/json":
+            return self.send_error(415)
+        if (
+            self.headers.get("Transfer-Encoding")
+            or len(self.headers.get_all("Content-Length", [])) != 1
+        ):
+            return self.send_error(400)
+        try:
+            length = int(self.headers["Content-Length"])
+            if not 0 < length < 4096:
+                return self.send_error(413)
+            self.connection.settimeout(10)
+            body = self.rfile.read(length)
+            if not isinstance(json.loads(body), dict):
+                return self.send_error(400)
+        except (ValueError, TimeoutError, RecursionError):
+            return self.send_error(400)
+
+        # Never forward a client-supplied URL, cookies, or credentials.
+        backend = HTTPConnection("127.0.0.1", 18821, timeout=15)
+        try:
+            backend.request("POST", "/api", body, {"Content-Type": "application/json"})
+            response = backend.getresponse()
+            payload = response.read()
+        except (OSError, HTTPException):
+            return self.send_error(502)
+        finally:
+            backend.close()
+        self.send_response(response.status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("port", type=int)
+    parser.add_argument("--bind", required=True)
+    parser.add_argument("--directory", required=True)
+    args = parser.parse_args()
+    handler = partial(GameSite, directory=args.directory)
+    with ThreadingHTTPServer((args.bind, args.port), handler) as site:
+        site.serve_forever()

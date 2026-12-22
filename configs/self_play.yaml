@@ -1,0 +1,16 @@
+kind: mlp
+seed: 17
+device: cpu
+opponent: pool
+snapshot: 10000
+tables: 8
+decisions: 100000
+rollout: 1024
+minibatch: 256
+epochs: 4
+lr: 0.0003
+gamma: 1.0
+lam: 0.95
+entropy: 0.005
+target_kl: 0.02
+clip: 0.2

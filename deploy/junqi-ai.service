@@ -1,0 +1,17 @@
+[Unit]
+Description=Junqi AI game and replay server
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/junqi-ai/current
+ExecStart=%h/apps/junqi-ai/venv/bin/python -B -m junqi.dashboard --port 18821
+Environment=OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=1G
+TasksMax=48
+
+[Install]
+WantedBy=default.target

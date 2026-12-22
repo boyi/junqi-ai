@@ -1,0 +1,21 @@
+[build-system]
+requires = ["maturin==1.11.5"]
+build-backend = "maturin"
+
+[project]
+name = "junqi-ai"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["numpy==1.26.4", "torch==2.5.1", "PyYAML==6.0.2"]
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.4", "maturin==1.11.5"]
+
+[tool.maturin]
+manifest-path = "engine/Cargo.toml"
+module-name = "junqi._engine"
+python-source = "."
+features = ["python"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

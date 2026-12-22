@@ -1,0 +1,47 @@
+"""Exercise the page, public API, AI response, privacy and replay via HTTP."""
+
+import argparse
+from http.client import HTTPConnection
+import json
+
+
+def check(host, port):
+    def request(method, path, body=None, origin=None):
+        client = HTTPConnection(host, port, timeout=18)
+        headers = {"Content-Type": "application/json", "Origin": origin or f"http://{host}:{port}"}
+        client.request(method, path, json.dumps(body) if body is not None else None, headers)
+        response = client.getresponse()
+        data = response.read()
+        client.close()
+        return response.status, data
+
+    def api(op, **kwargs):
+        status, data = request("POST", "/junqi/api", dict(op=op, **kwargs))
+        assert status == 200, (status, data[:100])
+        return json.loads(data)
+
+    assert request("GET", "/junqi")[0] == 301
+    status, page = request("GET", "/junqi/")
+    assert status == 200 and b'fetch("./api"' in page and "双人暗棋".encode() in page
+    assert request("POST", "/junqi/api", {"op": "catalog"}, "https://invalid.example")[0] == 403
+    catalog = api("catalog")
+    assert "TACTIC-001" in catalog["models"]
+    for side in (0, 1):
+        state = api("new", side=side, first=side, model="TACTIC-001")
+        assert state["cells"].count(-13) == 25
+        token = state["token"]
+        game = api("begin", token=token)
+        game = api("move", token=token, action=game["legal"][0], reveal=True)
+        assert len(game["events"]) == 2 and game["turn"] == side and game["legal"]
+        assert not any(-11 <= x < 0 for x in game["cells"])
+    rec = api("review", log="TACTIC-001-vs-rule", game=1, side=0, ply=0, model="TACTIC-001")
+    assert sum(choice[3] for choice in rec["choices"]) == 1
+    assert abs(sum(choice[1] for choice in rec["choices"]) - 1) < 1e-5
+    print(f"http://{host}:{port}/junqi/ OK: page, origin, both colors, AI replies, replay")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("host")
+    parser.add_argument("port", type=int)
+    check(**vars(parser.parse_args()))

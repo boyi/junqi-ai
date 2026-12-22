@@ -1,0 +1,77 @@
+name: Dev Agent Claude Review
+run-name: dac-review-${{ github.event.comment.id }}
+on:
+  issue_comment:
+    types: [created]
+permissions: {}
+concurrency:
+  group: dev-agent-claude-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  review:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.user.type == 'User' &&
+      startsWith(github.event.comment.body, '/dev-agent-review claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      structured: ${{ steps.claude.outputs.structured_output }}
+      conclusion: ${{ steps.claude.outputs.conclusion }}
+      prepared: ${{ steps.prepare.outcome }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate request and collect immutable review input
+        id: prepare
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            await require('./.github/dev-agent-config/review.cjs').prepare({github, context, core});
+      - name: Read-only Claude review
+        id: claude
+        uses: anthropics/claude-code-action@0a8d3c9443bbff909ab973b6a17a340b913f229f # resolved v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          show_full_output: 'false'
+          display_report: 'false'
+          include_fix_links: 'false'
+          settings: '{"disableAllHooks":true}'
+          claude_args: >-
+            --max-turns 3
+            --tools ""
+            --strict-mcp-config
+            --disallowedTools "mcp__*"
+            --disable-slash-commands
+            --setting-sources ""
+            --json-schema '{"type":"object","required":["head_sha","findings"],"additionalProperties":false,"properties":{"head_sha":{"type":"string"},"findings":{"type":"array","items":{"type":"object","required":["path","line","body"],"additionalProperties":false,"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":1},"body":{"type":"string"}}}}}}'
+  publish:
+    needs: review
+    if: always() && needs.review.outputs.prepared == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Publish validated result
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          REVIEW_OUTPUT: ${{ needs.review.outputs.structured }}
+          REVIEW_CONCLUSION: ${{ needs.review.outputs.conclusion }}
+        with:
+          script: |
+            await require('./.github/dev-agent-config/review.cjs').publish({github, context, core});

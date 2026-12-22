@@ -1,0 +1,15 @@
+kind: mlp
+seed: 7
+device: cpu
+opponent: random
+tables: 8
+decisions: 100000
+rollout: 1024
+minibatch: 256
+epochs: 4
+lr: 0.0003
+gamma: 1.0
+lam: 0.95
+entropy: 0.005
+target_kl: 0.02
+clip: 0.2

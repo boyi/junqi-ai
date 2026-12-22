@@ -1,0 +1,217 @@
+"""Local-only game and replay service. Never return a live opponent's setup."""
+
+from collections import OrderedDict
+from functools import lru_cache
+import json
+from pathlib import Path
+from random import SystemRandom
+import secrets
+
+from junqi._engine import Game
+from junqi.agents.baselines import rule
+from junqi.agents.inference import probabilities
+from junqi.envs.game import Memory, PIECES, deal, private_setup, replay, rotate
+from junqi.models.belief import possibilities
+from junqi.models.policy import load_actor
+from junqi.training.storage import records
+
+
+@lru_cache(12)
+def model(path, mtime):
+    return load_actor(path)
+
+
+def distribution(name, v, files):
+    if name == "rule":
+        k = rule(v)
+        return [int(j == k) for j in range(len(v.actions))]
+    if name == "random":
+        return [1 / len(v.actions)] * len(v.actions)
+    path = files[name]
+    return probabilities(model(path, path.stat().st_mtime_ns), v)
+
+
+def frame(game, side, events, memory, reveal):
+    board, moved, quiet = game.get_observation(side)
+    if reveal:
+        board = [x if side == 0 else -x for x in game.get_global_state()[0]]
+    candidates = possibilities(memory.history)
+    if side:
+        candidates = {59 - i: ranks for i, ranks in candidates.items()}
+    return dict(
+        side=side,
+        cells=board,
+        moved=moved,
+        quiet=quiet,
+        turn=game.current_player(),
+        result=game.result(),
+        events=events,
+        beliefs=candidates,
+    )
+
+
+class Match:
+    def __init__(self, side, first, opponent):
+        if side not in (0, 1) or first not in (0, 1):
+            raise ValueError("请选择执棋方")
+        self.side, self.first, self.opponent = side, first, opponent
+        self.initial = deal(SystemRandom(), "dev")
+        self.game = Game(self.initial, first)
+        self.events = []
+        self.setup = True
+
+    def move(self, action):
+        event = self.game.step(tuple(action))
+        self.events.append(event)
+        for m in self.memories:
+            m.push(event)
+
+    def update(self, req, files):
+        op = req["op"]
+        if op == "swap" and self.setup:
+            i, j = req["action"]
+            if not all(0 <= x < 60 and self.initial[x] * (1 - 2 * self.side) > 0 for x in (i, j)):
+                raise ValueError("只能交换自己的棋子")
+            b = self.initial.copy()
+            b[i], b[j] = b[j], b[i]
+            try:
+                self.game.reset(b, self.first)
+            except ValueError:
+                raise ValueError("军旗限大本营，地雷限后两排，炸弹禁前排") from None
+            self.initial = b
+        elif op == "begin" and self.setup:
+            self.setup = False
+            self.memories = [Memory(private_setup(self.initial, p), p, self.first) for p in (0, 1)]
+        elif op == "move" and not self.setup and self.game.current_player() == self.side:
+            self.move(req["action"])
+        elif op not in ("new", "show"):
+            raise ValueError("当前无法执行该操作")
+        if (
+            not self.setup
+            and not self.game.is_terminal()
+            and self.game.current_player() != self.side
+        ):
+            v = self.memories[1 - self.side].decision()
+            scores = distribution(self.opponent, v, files)
+            k = max(range(len(scores)), key=scores.__getitem__)
+            self.move(rotate(v.actions[k], 1 - self.side))
+        mem = (
+            Memory(private_setup(self.initial, self.side), self.side, self.first)
+            if self.setup
+            else self.memories[self.side]
+        )
+        reveal = self.game.is_terminal() and req.get("reveal", False)
+        state = frame(self.game, self.side, self.events, mem, reveal)
+        state.update(setup=self.setup, legal=[] if self.setup else self.game.get_legal_actions())
+        return state
+
+
+class Service:
+    def __init__(self, root=Path("experiments")):
+        self.root = root
+        self.matches = OrderedDict()
+        self.files, self.logs = {}, {}
+
+    def catalog(self):
+        self.files.clear()
+        self.logs.clear()
+        for folder in sorted(self.root.glob("*"), reverse=True):
+            path = folder / "replay.jsonl"
+            if not path.is_file():
+                continue
+            first = next(records(path), None)
+            if not first or "events" not in first:
+                continue
+            self.logs[folder.name] = folder
+            if (folder / "actor.pt").is_file():
+                self.files[folder.name] = folder / "actor.pt"
+        self.files.setdefault("TACTIC-001", Path(__file__).with_name("tactical.pt"))
+        return dict(models=[*self.files, "rule"], logs=list(self.logs), pieces=PIECES)
+
+    def historical(self, folder, rec, side, files):
+        name = rec["players"][side]
+        if name in ("random", "rule"):
+            return name
+        if name in ("a", "b"):
+            info = json.loads((folder / "evaluation.json").read_text())
+            path = Path(info[name]).resolve()
+            if (
+                not path.is_relative_to(self.root.resolve())
+                and path != Path(__file__).with_name("tactical.pt").resolve()
+            ):
+                return None
+        else:
+            version = rec["version"] if name == "current" else int(name[1:])
+            path = folder / "versions" / f"{version}.pt"
+            if not path.is_file() and name != "current":
+                path = folder / "actor.pt"
+        if not path.is_file():
+            return None
+        files["recorded"] = path
+        return "recorded"
+
+    @lru_cache(8)
+    def read(self, name, game_id):
+        folder = self.logs[name]
+        rec = next((r for r in records(folder / "replay.jsonl") if r["game"] == game_id), None)
+        if rec is None:
+            raise ValueError("没有这一局")
+        replay(rec)  # Full validation before enabling omniscient replay.
+        samples = folder / "samples.jsonl"
+        sample_map = (
+            {s["history_end"]: s for s in records(samples) if s["game"] == game_id}
+            if samples.is_file()
+            else {}
+        )
+        return rec, sample_map
+
+    def review(self, req):
+        name, side = req["log"], req["side"]
+        rec, samples = self.read(name, req["game"])
+        total = len(rec["events"])
+        pos = max(0, min(req["ply"], total))
+        events = rec["events"][:pos]
+        game = replay(rec, pos)
+        mem = Memory(private_setup(rec["initial"], side), side, rec["first"])
+        for event in events:
+            mem.push(event)
+        state = frame(game, side, events, mem, req.get("reveal", False))
+        state.update(total=total, choices=[], audit=None)
+        if pos < total and side == game.current_player():
+            files = self.files.copy()
+            original = self.historical(self.logs[name], rec, side, files)
+            v = mem.decision()
+            a = distribution(original, v, files) if original else [None] * len(v.actions)
+            b = distribution(req["model"], v, files)
+            chosen = rec["events"][pos][1:3]
+            for action, before, after in zip(v.actions, a, b):
+                move = list(rotate(action, side))
+                state["choices"].append([move, before, after, move == chosen])
+            if pos in samples:
+                s = samples[pos]
+                state["audit"] = dict(
+                    before=s["before"],
+                    after=s["after"],
+                    advantage=s["advantage"],
+                    contribution=s["updates"][0]["loss"] / s["updates"][0]["size"],
+                )
+        return state
+
+    def handle(self, req):
+        if req["op"] == "catalog":
+            return self.catalog()
+        if req["op"] == "review":
+            return self.review(req)
+        if req["op"] == "new":
+            if req["model"] not in self.files and req["model"] != "rule":
+                raise ValueError("找不到模型")
+            token = secrets.token_hex(16)
+            self.matches[token] = Match(req["side"], req["first"], req["model"])
+            if len(self.matches) > 64:
+                self.matches.popitem(last=False)
+        else:
+            token = req["token"]
+            if token not in self.matches:
+                raise ValueError("对局已过期，请开始新局")
+        state = self.matches[token].update(req, self.files)
+        return dict(state, token=token)

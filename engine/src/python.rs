@@ -1,0 +1,143 @@
+use super::*;
+use pyo3::{exceptions::PyValueError, prelude::*};
+
+fn player(p: usize) -> PyResult<usize> {
+    if p > 1 {
+        Err(PyValueError::new_err("invalid player"))
+    } else {
+        Ok(p)
+    }
+}
+
+#[pyfunction]
+fn formation(red: u64, black: u64) -> Vec<i8> {
+    layout([red, black]).to_vec()
+}
+
+#[pyfunction]
+fn moves(board: Board, p: usize) -> PyResult<Vec<Action>> {
+    if board.iter().any(|t| !(-13..=13).contains(t)) {
+        return Err(PyValueError::new_err("invalid rank"));
+    }
+    let mut legal = Vec::new();
+    generate(&board, player(p)?, &mut legal);
+    Ok(legal)
+}
+
+#[pyfunction]
+fn benchmark(py: Python<'_>, games: usize, seed: u64) -> PyResult<[usize; 6]> {
+    py.detach(|| stress(games, seed))
+        .map_err(PyValueError::new_err)
+}
+
+type Observation = (Vec<i8>, Vec<bool>, usize);
+type Decision = (usize, Observation, Vec<Action>);
+type Transition = (Event, Option<(usize, &'static str)>);
+
+#[pymethods]
+impl Game {
+    #[new]
+    #[pyo3(signature=(board,first=0))]
+    fn new(board: Board, first: usize) -> PyResult<Self> {
+        validate(&board).map_err(PyValueError::new_err)?;
+        Self::position(board, first)
+    }
+
+    #[staticmethod]
+    fn position(board: Board, first: usize) -> PyResult<Self> {
+        Self::start(board, first).map_err(PyValueError::new_err)
+    }
+
+    fn reset(&mut self, board: Board, first: usize) -> PyResult<()> {
+        *self = Self::new(board, first)?;
+        Ok(())
+    }
+
+    fn current_player(&self) -> usize {
+        self.turn
+    }
+    fn get_global_state(&self) -> (Vec<i8>, usize, usize) {
+        (self.board.to_vec(), self.turn, self.quiet)
+    }
+    fn get_observation(&self, side: usize) -> PyResult<Observation> {
+        Ok((
+            self.visible(player(side)?).to_vec(),
+            self.moved.to_vec(),
+            self.quiet,
+        ))
+    }
+    fn get_legal_actions(&self) -> Vec<Action> {
+        self.legal.clone()
+    }
+    fn step(&mut self, action: Action) -> PyResult<Event> {
+        self.play(action).map_err(PyValueError::new_err)
+    }
+    fn is_terminal(&self) -> bool {
+        self.result.is_some()
+    }
+    fn result(&self) -> Option<(usize, &'static str)> {
+        self.result
+    }
+    fn get_rewards(&self) -> PyResult<[i8; 2]> {
+        match self.result {
+            Some((0, _)) => Ok([1, -1]),
+            Some((1, _)) => Ok([-1, 1]),
+            Some(_) => Ok([0, 0]),
+            None => Err(PyValueError::new_err("unfinished game")),
+        }
+    }
+}
+
+#[pyclass]
+struct Batch {
+    games: Vec<Game>,
+}
+
+#[pymethods]
+impl Batch {
+    #[new]
+    fn new(boards: Vec<(Board, usize)>) -> PyResult<Self> {
+        let games = boards
+            .into_iter()
+            .map(|(b, p)| Game::new(b, p))
+            .collect::<PyResult<_>>()?;
+        Ok(Self { games })
+    }
+    fn decisions(&self, ids: Vec<usize>) -> PyResult<Vec<Decision>> {
+        ids.into_iter()
+            .map(|i| {
+                let g = self
+                    .games
+                    .get(i)
+                    .ok_or_else(|| PyValueError::new_err("table index"))?;
+                Ok((g.turn, g.get_observation(g.turn)?, g.get_legal_actions()))
+            })
+            .collect()
+    }
+    fn step(&mut self, actions: Vec<(usize, Action)>) -> PyResult<Vec<Transition>> {
+        let mut seen = vec![false; self.games.len()];
+        for &(i, a) in &actions {
+            if i >= seen.len() || seen[i] || self.games[i].legal.binary_search(&a).is_err() {
+                return Err(PyValueError::new_err("illegal batch"));
+            }
+            seen[i] = true;
+        }
+        actions
+            .into_iter()
+            .map(|(i, a)| {
+                let g = &mut self.games[i];
+                Ok((g.step(a)?, g.result))
+            })
+            .collect()
+    }
+}
+
+#[pymodule]
+fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Game>()?;
+    m.add_class::<Batch>()?;
+    m.add_function(wrap_pyfunction!(formation, m)?)?;
+    m.add_function(wrap_pyfunction!(moves, m)?)?;
+    m.add_function(wrap_pyfunction!(benchmark, m)?)?;
+    Ok(())
+}

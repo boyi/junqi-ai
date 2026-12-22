@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>双人暗棋 · 陆战棋</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1b352f;
+      --muted: #68756c;
+      --line: #dedbd0;
+      --seal: #ad352a;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #efeee7;
+      color: var(--ink);
+      font: 15px/1.5 -apple-system, "PingFang SC", sans-serif;
+    }
+    header {
+      background: #183a31;
+      color: #fffbee;
+    }
+    nav,
+    main {
+      max-width: 1030px;
+      margin: auto;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 0 24px;
+    }
+    nav {
+      height: 68px;
+    }
+    h1 {
+      font: 700 23px "Songti SC", serif;
+      letter-spacing: 3px;
+      margin-right: auto;
+    }
+    h1 span {
+      font-size: 15px;
+      letter-spacing: 1px;
+      color: #c0cabb;
+      margin-left: 16px;
+      font-weight: 400;
+    }
+    i {
+      display: inline-block;
+      padding: 4px 6px;
+      background: #ae4936;
+      border: 1px solid #e7aa86;
+      border-radius: 4px;
+      font: 700 19px "Songti SC", serif;
+      margin-right: 10px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #cfcfc2;
+      border-radius: 7px;
+      background: #fffef8;
+      cursor: pointer;
+      padding: 8px 12px;
+      max-width: 100%;
+    }
+    button:hover:not(:disabled) {
+      filter: brightness(0.95);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    nav button {
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: #b5c6bd;
+      height: 100%;
+      padding: 0 4px;
+      border-bottom: 3px solid transparent;
+    }
+    nav .active {
+      color: white;
+      border-color: #e4b56f;
+    }
+    main {
+      align-items: flex-start;
+      justify-content: center;
+      padding-block: 24px;
+      gap: 32px;
+    }
+    #field {
+      width: min(100%, 55vh, 530px);
+      flex-shrink: 0;
+    }
+    #board {
+      position: relative;
+      aspect-ratio: 500/736;
+      border-radius: 15px;
+      box-shadow: 0 8px 24px #34281a1a, inset 0 0 0 5px #9a6c43, inset 0 0 0 7px #f0ce91,
+        inset 0 0 0 9px #bd965e;
+      background: linear-gradient(120deg, #f3dca9, #eac993 66%, #efdaa8);
+    }
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .cell {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 14.8%;
+      height: 5.65%;
+      border: 1px solid transparent;
+      padding: 0;
+      background: transparent;
+      font: 700 clamp(12px, min(2.4vh, 4.2vw), 21px) "Songti SC", serif;
+      letter-spacing: 1px;
+      display: grid;
+      place-items: center;
+    }
+    .red,
+    .black {
+      background: linear-gradient(#fffcdf, #f8e7b8);
+      box-shadow: inset 0 0 0 2px #fff6ce, inset 0 0 0 3px #ac542f90, 0 3px 0 #a3733c,
+        0 4px 5px #52350b4a;
+      color: #a82f21;
+      border-color: #a3733c;
+    }
+    .black {
+      color: #243934;
+      box-shadow: inset 0 0 0 2px #fff6ce, inset 0 0 0 3px #24393480, 0 3px 0 #a3733c,
+        0 4px 5px #52350b4a;
+    }
+    .hidden {
+      background: linear-gradient(145deg, #374d44, #1c3730);
+      border-color: #233a34;
+      box-shadow: inset 0 0 0 2px #32453b, inset 0 0 0 3px #c3ac7980, 0 3px 0 #1d2b24,
+        0 4px 5px #43302050;
+      color: #dbbf89;
+      font-size: clamp(12px, 2.1vh, 19px);
+    }
+    .moved:after {
+      content: "";
+      position: absolute;
+      right: 10%;
+      bottom: 15%;
+      border-radius: 50%;
+      width: 5px;
+      height: 5px;
+      background: #d5a648;
+    }
+    .cell.last {
+      outline: 2px dashed #bd6026;
+      outline-offset: 2px;
+    }
+    .cell.selected {
+      outline: 3px solid #10795d;
+      outline-offset: 2px;
+      transform: translate(-50%, -56%);
+    }
+    .cell.target {
+      outline: 3px solid #299269;
+      outline-offset: 1px;
+    }
+    .cell.target:before {
+      content: "";
+      background: #22815c;
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .cell.hidden.target:before,
+    .cell.red.target:before,
+    .cell.black.target:before {
+      display: none;
+    }
+    aside {
+      width: 386px;
+      max-width: 100%;
+      min-width: 0;
+    }
+    #subtitle,
+    .muted,
+    label,
+    small {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    h2 {
+      margin: 0;
+      font: 700 23px/1.5 "Songti SC", serif;
+    }
+    h3 {
+      margin: 0;
+      font-size: 15px;
+    }
+    .box {
+      background: #fffcf5;
+      border: 1px solid var(--line);
+      padding: 17px 19px;
+      border-radius: 12px;
+      margin: 14px 0;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    label {
+      display: block;
+      flex: 1;
+    }
+    select,
+    input[type="number"] {
+      display: block;
+      width: 100%;
+      margin: 5px 0 12px;
+      color: var(--ink);
+      min-width: 0;
+    }
+    .primary {
+      background: #205544;
+      color: white;
+      border-color: #205544;
+      flex: 1;
+    }
+    #hint {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #735330;
+    }
+    #timeline {
+      width: 100%;
+      accent-color: #245947;
+    }
+    #history,
+    #probs {
+      overflow: auto;
+      max-height: 190px;
+      margin-top: 10px;
+    }
+    .entry,
+    .prob {
+      display: grid;
+      grid-template-columns: 30px 50px 1fr 64px;
+      align-items: center;
+      padding: 6px 0;
+      border-top: 1px solid #e6e1d6;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .entry b {
+      font-weight: 500;
+    }
+    .prob {
+      grid-template-columns: 1fr 84px 84px;
+      text-align: right;
+      font-size: 13px;
+    }
+    .prob :first-child {
+      text-align: left;
+    }
+    .chosen {
+      color: #a43322;
+      font-weight: 600;
+    }
+    #notice {
+      font-size: 13px;
+      margin: 10px 0;
+      min-height: 20px;
+      color: #46554b;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 780px) {
+      main {
+        flex-direction: column;
+        align-items: center;
+        padding: 14px;
+        gap: 8px;
+      }
+      #field {
+        width: min(100%, 49vh);
+      }
+      aside {
+        width: min(100%, 500px);
+      }
+      nav {
+        padding: 0 14px;
+        gap: 12px;
+        height: 54px;
+      }
+      h1 {
+        font-size: 19px;
+      }
+      h1 span {
+        display: none;
+      }
+      .box {
+        margin: 8px 0;
+        padding: 12px;
+      }
+      h2 {
+        font-size: 19px;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <h1><i>軍</i>双人暗棋<span>陆战棋</span></h1>
+      <button id="live" class="active">人机对局</button><button id="review">棋谱复盘</button>
+    </nav>
+  </header>
+  <main>
+    <section id="field">
+      <div id="board"></div>
+      <div id="notice">金点表示该暗子移动过。点击暗子可查看可能的身份。</div>
+    </section>
+    <aside>
+      <div class="row">
+        <h2 id="title">布阵</h2>
+        <small id="counter"></small>
+      </div>
+      <div id="subtitle"></div>
+      <div class="box">
+        <div id="logs" hidden>
+          <label>实验<select id="exp"></select></label>
+          <div class="row">
+            <label>局号<input type="number" id="game" min="1" value="1" /></label>
+            <label>第几手之前<input type="number" id="step" min="1" value="1" /></label>
+          </div>
+        </div>
+        <div class="row">
+          <label
+            ><span id="colorLabel">执棋</span
+            ><select id="side">
+              <option value="0">红方</option>
+              <option value="1">黑方</option>
+            </select></label
+          >
+          <label id="firstBox"
+            >先手<select id="first">
+              <option value="0">红方</option>
+              <option value="1">黑方</option>
+            </select></label
+          >
+        </div>
+        <label
+          ><span id="modelLabel">电脑对手</span
+          ><select id="model"></select
+        ></label>
+        <div class="row" id="play">
+          <button id="new">重新布阵</button><button id="begin" class="primary">确认开局</button>
+        </div>
+        <div id="turns" hidden>
+          <input id="timeline" type="range" min="0" value="0" />
+          <div class="row">
+            <button id="prev">上一步</button><span id="position"></span
+            ><button id="next">下一步</button>
+          </div>
+        </div>
+        <label id="fullBox" hidden><input id="full" type="checkbox" /> 全知复盘</label>
+        <div id="hint"></div>
+      </div>
+      <div id="analysis" class="box" hidden>
+        <h3>候选概率</h3>
+        <div id="probs"></div>
+        <div id="audit" class="muted"></div>
+      </div>
+      <div class="box">
+        <div class="row">
+          <h3>行棋记录</h3>
+          <small id="quiet"></small>
+        </div>
+        <div id="history"></div>
+      </div>
+    </aside>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      colors = ["红方", "黑方", "双方"],
+      terrain = [11, 13, 17, 21, 23, 36, 38, 42, 46, 48],
+      bases = [1, 3, 56, 58];
+    const coord = (i) => "ABCDEFGHIJKL"[Math.floor(i / 5)] + ((i % 5) + 1),
+      X = (i) => 66 + 92 * (i % 5),
+      Y = (i) => 52 + 54 * Math.floor(i / 5) + (i >= 30 ? 38 : 0);
+    let state,
+      names,
+      selected = null,
+      reviewing = false,
+      token,
+      sequence = 0;
+    function drawMap(side) {
+      let rails = "",
+        roads = "",
+        marks = "";
+      function line(i, j, rail = false) {
+        let edge = '<path d="M' + X(i) + " " + Y(i) + "L" + X(j) + " " + Y(j) + '"/>';
+        if (rail) rails += edge;
+        else roads += edge;
+      }
+      for (let i = 0; i < 60; i++) {
+        let y = Math.floor(i / 5),
+          x = i % 5;
+        if (x < 4) line(i, i + 1, [1, 5, 6, 10].includes(y));
+        if (y < 11 && (y != 5 || x % 2 == 0))
+          line(i, i + 5, y == 5 || ([0, 4].includes(x) && y >= 1 && y < 10));
+        if (terrain.includes(i)) {
+          for (const d of [-6, -4, 4, 6]) line(i, i + d);
+          marks +=
+            '<circle cx="' +
+            X(i) +
+            '" cy="' +
+            Y(i) +
+            '" r="21"/><text x="' +
+            X(i) +
+            '" y="' +
+            (Y(i) + 5) +
+            '">营</text>';
+        } else {
+          marks +=
+            '<rect x="' + (X(i) - 28) + '" y="' + (Y(i) - 14) + '" width="56" height="28" rx="4"/>';
+          if (bases.includes(i))
+            marks += '<text x="' + X(i) + '" y="' + (Y(i) + 5) + '">本营</text>';
+        }
+        if (!x)
+          marks += '<text x="21" y="' + (Y(i) + 4) + '">' + coord(side ? 59 - i : i)[0] + "</text>";
+        if (!y) marks += '<text x="' + X(i) + '" y="25">' + (side ? 5 - x : x + 1) + "</text>";
+      }
+      $("board").innerHTML =
+        '<svg viewBox="0 0 500 736" aria-hidden="true"><g stroke="#8e744e" stroke-width="2">' +
+        roads +
+        '</g><g stroke="#5b5841" stroke-width="8">' +
+        rails +
+        '</g><g stroke="#f7dfab" stroke-width="4" stroke-dasharray="8,5">' +
+        rails +
+        '</g><g fill="#f3d9a6" stroke="#90774e" stroke-width="1.6" text-anchor="middle" font-size="14"><style>svg text{stroke:none;fill:#755c3b}</style>' +
+        marks +
+        '<text x="158" y="372" letter-spacing="5">山 界</text><text x="342" y="372" letter-spacing="5">山 界</text></g></svg>';
+    }
+    function board() {
+      const s = state,
+        side = s.side;
+      drawMap(side);
+      s.cells.forEach((piece, i) => {
+        let n = side ? 59 - i : i,
+          b = document.createElement("button"),
+          rank = Math.abs(piece);
+        b.className = "cell";
+        if (piece) b.classList.add(rank == 13 ? "hidden" : piece > 0 !== !!side ? "red" : "black");
+        if (rank === 13 && s.moved[i]) b.classList.add("moved");
+        if (selected === i) b.classList.add("selected");
+        if (selected != null && s.legal?.some(([a, z]) => a === selected && z === i))
+          b.classList.add("target");
+        if (s.events.at(-1)?.slice(1, 3).includes(i)) b.classList.add("last");
+        b.textContent = rank === 13 ? "軍" : piece ? names[rank] : "";
+        b.style.left = X(n) / 5 + "%";
+        b.style.top = Y(n) / 7.36 + "%";
+        b.title = coord(i) + " " + names[rank];
+        b.setAttribute("aria-label", b.title);
+        b.onclick = () => clickCell(i);
+        $("board").append(b);
+      });
+    }
+    function clickCell(i) {
+      const s = state,
+        options = s.beliefs[i];
+      $("notice").textContent =
+        coord(i) +
+        "　" +
+        (options && s.cells[i] === -13
+          ? "可能为 " + options.map((k) => names[k]).join("、")
+          : names[Math.abs(s.cells[i])]);
+      if (reviewing || s.result) return;
+      if (selected === i) selected = null;
+      else if (
+        selected != null &&
+        ((s.setup && s.cells[i] > 0) || s.legal.some(([a, b]) => a === selected && b === i))
+      )
+        return request(s.setup ? "swap" : "move", { action: [selected, i] });
+      else if (s.cells[i] > 0 && (s.setup || s.legal.some(([a]) => a === i))) selected = i;
+      else selected = null;
+      board();
+    }
+    function entry(container, cls, fields) {
+      let line = document.createElement("div");
+      line.className = cls;
+      for (let field of fields) {
+        let e = document.createElement("span");
+        e.textContent = field;
+        line.append(e);
+      }
+      $(container).append(line);
+    }
+    const pct = (p) => (p == null ? "—" : (100 * p).toFixed(2) + "%");
+    function render(s) {
+      state = s;
+      selected = null;
+      token = s.token || token;
+      board();
+      $("title").textContent = s.result
+        ? s.result[0] == 2
+          ? "和棋"
+          : colors[s.result[0]] + "获胜"
+        : s.setup
+        ? "秘密布阵"
+        : colors[s.turn] + "行棋";
+      $("counter").textContent = "已走 " + s.events.length + " 手";
+      $("subtitle").textContent =
+        colors[s.side] + "视角 · " + (reviewing ? "棋谱复盘" : $("model").selectedOptions[0].text);
+      $("begin").hidden = !s.setup;
+      $("new").textContent = s.setup ? "重新布阵" : "新对局";
+      $("fullBox").hidden = !(reviewing || s.result);
+      $("hint").textContent = s.result
+        ? { quiet: "连续 70 手无交战", blocked: "对方无棋可走", flag: "军旗被夺" }[s.result[1]]
+        : s.setup
+        ? "依次点击两枚己子交换位置，确认后开始对局。"
+        : reviewing
+        ? "标记为 ● 的是实战走法。概率按行动前可见信息计算。"
+        : "点击己子，再点击绿色边框内的目标位置。";
+      $("notice").textContent = "金点表示该暗子移动过。点击暗子可查看可能的身份。";
+      $("quiet").textContent = "无交战 " + s.quiet + " / 70 手";
+      $("history").replaceChildren();
+      if (!s.events.length) $("history").textContent = "尚未落子";
+      s.events.forEach(([p, i, j, r, red, black], k) =>
+        entry("history", "entry", [
+          k + 1,
+          colors[p],
+          coord(i) + " → " + coord(j),
+          ["移动", "攻存", "守存", "同灭", "夺旗"][r] + (red >= 0 || black >= 0 ? "·亮旗" : ""),
+        ])
+      );
+      $("history").scrollTop = $("history").scrollHeight;
+      $("analysis").hidden = !reviewing;
+      if (!reviewing) return;
+      $("timeline").max = s.total;
+      $("timeline").value = s.events.length;
+      $("step").value = s.events.length + 1;
+      $("position").textContent = s.events.length + " / " + s.total;
+      $("prev").disabled = !s.events.length;
+      $("next").disabled = s.events.length === s.total;
+      $("probs").replaceChildren();
+      if (!s.choices.length)
+        $("probs").textContent = s.result ? "对局结束" : "轮到对手，切换视角可查看候选。";
+      else {
+        entry("probs", "prob", ["走法", "原策略", "比较版"]);
+        for (const [[i, j], p, q, taken] of s.choices.sort((a, b) => b[1] - a[1]))
+          entry("probs", "prob" + (taken ? " chosen" : ""), [
+            (taken ? "● " : "") + coord(i) + " → " + coord(j),
+            pct(p),
+            pct(q),
+          ]);
+      }
+      const a = s.audit;
+      $("audit").textContent = a
+        ? "优势 " +
+          a.advantage.toFixed(4) +
+          "，首批策略损失贡献 " +
+          a.contribution.toFixed(6) +
+          "。整轮更新 " +
+          pct(a.before) +
+          " → " +
+          pct(a.after)
+        : "";
+    }
+    async function api(data) {
+      const res = await fetch("/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const obj = await res.json();
+      if (obj.error) throw Error(obj.error);
+      return obj;
+    }
+    async function request(op, extra = {}) {
+      const id = ++sequence;
+      if (op === "new") $("full").checked = false;
+      try {
+        const s = await api({
+          op,
+          token,
+          side: +$("side").value,
+          first: +$("first").value,
+          model: $("model").value,
+          log: $("exp").value,
+          game: +$("game").value,
+          ply: +$("step").value - 1,
+          reveal: $("full").checked,
+          ...extra,
+        });
+        if (id === sequence) render(s);
+      } catch (error) {
+        $("hint").textContent = error.message;
+      }
+    }
+    function mode(isReview) {
+      reviewing = isReview;
+      for (const id of ["play", "firstBox"]) $(id).hidden = reviewing;
+      for (const id of ["logs", "turns"]) $(id).hidden = !reviewing;
+      $("review").classList.toggle("active", reviewing);
+      $("live").classList.toggle("active", !reviewing);
+      $("modelLabel").textContent = reviewing ? "比较策略" : "电脑对手";
+      $("colorLabel").textContent = reviewing ? "观察视角" : "执棋";
+      $("full").checked = false;
+      if (!reviewing && token) {
+        $("side").value = saved.side;
+        $("model").value = saved.model;
+        return request("show");
+      }
+      request(reviewing ? "review" : "new");
+    }
+    let saved = {};
+    $("live").onclick = () => {
+      if (reviewing) mode(false);
+    };
+    $("review").onclick = () => {
+      if (!reviewing) {
+        saved = { side: $("side").value, model: $("model").value };
+        mode(true);
+      }
+    };
+    $("new").onclick = () => request("new");
+    $("begin").onclick = () => request("begin");
+    for (const id of ["model", "side", "first", "exp", "game", "step", "full"])
+      $(id).onchange = () => {
+        if (id === "exp") $("game").value = 1;
+        if (["exp", "game"].includes(id)) $("step").value = 1;
+        request(reviewing ? "review" : id === "full" ? "show" : "new");
+      };
+    $("prev").onclick = () => request("review", { ply: state.events.length - 1 });
+    $("next").onclick = () => request("review", { ply: state.events.length + 1 });
+    $("timeline").oninput = () => request("review", { ply: +$("timeline").value });
+    api({ op: "catalog" }).then((data) => {
+      names = data.pieces;
+      for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
+      if (data.models.includes("TACTIC-001")) $("model").value = "TACTIC-001";
+      for (let e of data.logs) $("exp").add(new Option(e, e));
+      if (data.logs.includes("TACTIC-001")) $("exp").value = "TACTIC-001";
+      $("review").disabled = !data.logs.length;
+      mode(false);
+    });
+  </script>
+</html>

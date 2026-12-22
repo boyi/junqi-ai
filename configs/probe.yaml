@@ -1,0 +1,11 @@
+kind: probe
+seed: 7
+device: cpu
+decisions: 24576
+rollout: 384
+minibatch: 128
+epochs: 4
+lr: 0.003
+entropy: 0.005
+target_kl: 0.02
+clip: 0.2
