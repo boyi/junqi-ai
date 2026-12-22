@@ -62,7 +62,7 @@ def check(host, port):
             chosen = next(c for c in rec["choices"] if c[3])
             assert chosen[1] > 0 and chosen[2] == 0
             if game == 2:
-                assert rec["beliefs"][6] == [11]
+                assert rec["beliefs"]["6"] == [11]
     client.close()
     print(f"http://{host}:{port}/junqi/ OK: keep-alive, page, origin, both colors, {model}, replay")
 
