@@ -30,6 +30,11 @@ fn raids(board: Board, quiet: usize, actions: Vec<Action>) -> PyResult<Vec<bool>
 }
 
 #[pyfunction]
+fn relays(board: Board, quiet: usize, actions: Vec<Action>) -> PyResult<Vec<bool>> {
+    raid::relays(board, quiet, &actions).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn benchmark(py: Python<'_>, games: usize, seed: u64) -> PyResult<[usize; 6]> {
     py.detach(|| stress(games, seed))
         .map_err(PyValueError::new_err)
@@ -144,6 +149,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(formation, m)?)?;
     m.add_function(wrap_pyfunction!(moves, m)?)?;
     m.add_function(wrap_pyfunction!(raids, m)?)?;
+    m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark, m)?)?;
     Ok(())
 }

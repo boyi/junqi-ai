@@ -41,9 +41,9 @@ def sample(v, evidence, rows, *, tag="defence", count=DRAWS):
         yield board
 
 
-def danger(v, boards, moves):
+def danger(v, boards, moves, search=raids):
     return [sum(group) for group in zip(
-        *(raids(board, v.quiet, moves) for board in boards), strict=True,
+        *(search(board, v.quiet, moves) for board in boards), strict=True,
     )]
 
 
@@ -98,12 +98,13 @@ def recommendation(model, x, i):
 
 
 @torch.no_grad()
-def evaluate(model, value, v, prior, original, e, rows, moves):
+def evaluate(model, value, v, prior, original, e, rows, moves, boards=None):
     """Inspect a proposal and its independent raid check from a single view."""
     if len(moves) < 2 or original not in moves:
         return
     i = moves.index(original)
-    boards = list(sample(v, e, rows))
+    if boards is None:
+        boards = list(sample(v, e, rows))
     if not any(raids(b, v.quiet, [original])[0] for b in boards):
         return
     counts = danger(v, boards, moves)
@@ -123,14 +124,26 @@ def evaluate(model, value, v, prior, original, e, rows, moves):
     )
 
 
-def rescore(model, value, v, prior, result, e, rows, guard, breaches):
+def rescore(model, value, v, prior, result, e, rows, guard, breaches, *, relay=False):
     moves = options(v, guard, breaches)
     if len(moves) < 2 or result.count(max(result)) != 1:
         return result
     i = result.index(max(result))
-    info = evaluate(model, value, v, prior, v.actions[i], e, rows, moves)
+    if v.actions[i] not in moves:
+        return result
+    boards = list(sample(v, e, rows))
+    info = evaluate(model, value, v, prior, v.actions[i], e, rows, moves, boards)
     if info and info["accept"]:
         j = v.actions.index(info["moves"][1])
         result = result.copy()
         result[i], result[j] = result[j], result[i]
+        i = j
+    if relay:
+        from junqi.search.relay import propose
+
+        plan = propose(model, value, v, prior, v.actions[i], e, rows, moves, boards)
+        if plan and plan["accept"]:
+            j = v.actions.index(plan["moves"][1])
+            result = result.copy()
+            result[i], result[j] = result[j], result[i]
     return result

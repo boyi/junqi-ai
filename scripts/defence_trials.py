@@ -1,4 +1,4 @@
-"""Replay masked regression cases or replace just one action of 019 in a recorded duel."""
+"""Replay masked regression cases or replace just one action in a recorded duel."""
 
 import argparse
 from dataclasses import replace
@@ -24,8 +24,11 @@ def check(candidate, base, case):
         raise ValueError("side-dependent observation")
     moves = [tuple(m) for m in case["moves"]]
     info = defence_decision(candidate, base, v)
+    fields = ("solo", "extra", "check_solo", "check_extra") if candidate.search.relay else (
+        "counts", "check",
+    )
     if (not info or info["moves"] != moves or info["accept"] != case["accept"]
-            or info["counts"] != case["counts"] or info["check"] != case["check"]
+            or any(info[k] != case[k] for k in fields)
             or (info["weight"] == 0) != case["pruned"]):
         raise ValueError(f"unexpected defence analysis at {case['origin']}")
     for w in [v, replace(v, actions=v.actions[::-1])]:
@@ -42,12 +45,15 @@ def trial(candidate, base, opponent, game, ply):
     v = decision(game, k)
     original = rotate(game["events"][k][1:3], side)
     if choose(base, v) != original:
-        raise ValueError("recorded move not reproduced by 019")
+        raise ValueError("recorded move not reproduced by control")
     move = choose(candidate, v)
-    if move == original:
+    if move == original and not candidate.search.relay:
         return
     info = defence_decision(candidate, base, v)
-    if not info or not info["accept"] or info["moves"] != [original, move]:
+    if not info and move == original:
+        return
+    if (not info or info["moves"][0] != original
+            or info["moves"][int(info["accept"])] != move):
         raise ValueError("move not explained by defence comparison")
 
     # Only after both policies commit may the referee inspect the real board.
@@ -60,6 +66,20 @@ def trial(candidate, base, opponent, game, ply):
     score = 0.5 if winner == 2 else float(winner == side)
     if finish(initial, v, original, (base, opponent)) != score:
         raise ValueError("original score not reproduced")
+    if candidate.search.relay:
+        from junqi._engine import relays
+        from scripts.relay_replay import continuation
+
+        # Also audit rejected proposals. The suggested action is forced once
+        # in both branches, then each policy continues from its own view.
+        suggested = info["moves"][1]
+        return dict(
+            game=game["game"], ply=ply, original=score,
+            actual=raids(board, v.quiet, info["moves"]),
+            actual_relay=relays(board, v.quiet, info["moves"]),
+            single=continuation(initial, v, suggested, base, opponent),
+            continued=continuation(initial, v, suggested, candidate, opponent), **info,
+        )
     return dict(
         game=game["game"], ply=ply, original=score,
         actual=raids(board, v.quiet, info["moves"]),
@@ -90,18 +110,19 @@ if __name__ == "__main__":
     p.add_argument("--candidate", type=Path, required=True)
     p.add_argument("--base", type=Path, required=True)
     p.add_argument("--opponent", type=Path)
+    p.add_argument("--relay", action="store_true", help="compare 021 to 020, with 019 opposing")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--cases", type=Path)
     mode.add_argument("--decisions", type=Path)
     args = p.parse_args()
     torch.set_num_threads(1)
-    new, old = load_pair(args.candidate, args.base, "defences")
+    new, old = load_pair(args.candidate, args.base, "relay" if args.relay else "defences")
     if args.cases:
         for name, case in json.loads(args.cases.read_text()).items():
             print(json.dumps({"case": name, **check(new, old, case)}))
     else:
         if not args.opponent:
             p.error("--decisions needs --opponent")
-        _, opponent = load_pair(args.base, args.opponent, "confirm")
+        _, opponent = load_pair(args.base, args.opponent, "defences" if args.relay else "confirm")
         for info in trials(new, old, opponent, args.decisions):
             print(json.dumps(info), flush=True)
