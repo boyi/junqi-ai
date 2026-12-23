@@ -168,6 +168,9 @@ class Search:
             raise ValueError("forcing search requires a 023 pooled policy")
         if type(self.conditional) is not bool or (self.conditional and not self.forcing):
             raise ValueError("conditional attacks require forcing search")
+        self.blockade = payload.get("blockade", False)
+        if type(self.blockade) is not bool or (self.blockade and not self.conditional):
+            raise ValueError("blockade follow-up requires conditional attacks")
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -275,7 +278,8 @@ class Search:
         if self.forcing:
             from junqi.search.attack import rescore as attack
 
-            return attack(v, result, evidence, pred, guard, breaches, conditional=self.conditional)
+            return attack(v, result, evidence, pred, guard, breaches,
+                          conditional=self.conditional, blockade=self.blockade)
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):

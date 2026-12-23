@@ -21,13 +21,16 @@ def proposal(actor, v, original, e, g, depth, choices):
     breaches = set()
     rows = None
     if not depth:
-        if not options(v, g, breaches, original):
+        if not options(v, g, breaches, original) and not (
+            actor.search.blockade and options(v, g, breaches, original, remote=True)
+        ):
             return
         g.exposure(v, None, breaches=breaches)
         rows = actor.search.distribution(e, v.history).tolist()
     elif original in choices:
         return
-    return intervention(v, original, e, rows, g, breaches, conditional=True)
+    return intervention(v, original, e, rows, g, breaches, conditional=True,
+                        blockade=actor.search.blockade)
 
 
 def retrospective(actor, base, opponent, game):
@@ -74,8 +77,8 @@ def retrospective(actor, base, opponent, game):
     return row
 
 
-def archive(candidate, base, opponent, folders):
-    new, old = load_pair(candidate, base, "attack")
+def archive(candidate, base, opponent, folders, switch="attack"):
+    new, old = load_pair(candidate, base, switch)
     _, other = load_pair(base, opponent, "pooled")
     seen = set()
     for folder in folders:
@@ -97,7 +100,8 @@ if __name__ == "__main__":
     for key in ("candidate", "base", "opponent"):
         p.add_argument("--" + key, type=Path, required=True)
     p.add_argument("folders", type=Path, nargs="+")
+    p.add_argument("--switch", choices=("attack", "follow"), default="attack")
     args = p.parse_args()
     torch.set_num_threads(1)
-    for rec in archive(args.candidate, args.base, args.opponent, args.folders):
+    for rec in archive(args.candidate, args.base, args.opponent, args.folders, args.switch):
         print(json.dumps(rec), flush=True)

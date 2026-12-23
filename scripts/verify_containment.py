@@ -125,7 +125,8 @@ def attack_decision(actor, v, original):
     breaches = set()
     guard.exposure(v, None, breaches=breaches)
     rows = actor.search.distribution(e, v.history).tolist()
-    return intervention(v, original, e, rows, guard, breaches, conditional=actor.search.conditional)
+    return intervention(v, original, e, rows, guard, breaches, conditional=actor.search.conditional,
+                        blockade=actor.search.blockade)
 
 
 def divergence(a, b, candidate, base, switch="contain"):
@@ -145,9 +146,9 @@ def divergence(a, b, candidate, base, switch="contain"):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
         if switch in ("stratify", "paired", "confirm", "defences", "relay", "balanced", "pooled",
-                      "combined", "forcing", "attack"):
+                      "combined", "forcing", "attack", "follow", "blockade"):
             moves = [rotate(ev[1:3], side) for ev in (y, x)]
-            if switch in ("forcing", "attack"):
+            if switch in ("forcing", "attack", "follow", "blockade"):
                 details = attack_decision(candidate, v, moves[0])
                 if not details or details["moves"] != moves:
                     raise ValueError("attack search did not reproduce the switch")
@@ -176,7 +177,7 @@ def divergence(a, b, candidate, base, switch="contain"):
             board = replay(a, k).get_global_state()[0]
             if side:
                 board = [-r for r in board[::-1]]
-            if switch in ("relay", "balanced", "pooled", "forcing", "attack"):
+            if switch in ("relay", "balanced", "pooled", "forcing", "attack", "follow", "blockade"):
                 from junqi._engine import relays
 
                 details["actual_relay"] = relays(board, v.quiet, moves)
@@ -241,6 +242,10 @@ def load_pair(candidate, base, switch="contain"):
     """Ensure the weights and every other search setting are frozen."""
     new = torch.load(candidate, map_location="cpu", weights_only=True)
     old = torch.load(base, map_location="cpu", weights_only=True)
+    if switch == "follow":
+        if new.pop("blockade", None) is not True or old.pop("blockade", False):
+            raise ValueError("expected additional blockade follow-up")
+        switch = "attack"
     if switch == "attack":
         if new.pop("conditional", None) is not True or old.pop("conditional", False):
             raise ValueError("expected additional conditional search")
@@ -260,6 +265,7 @@ def load_pair(candidate, base, switch="contain"):
         name = {
             "contain": "containment", "stratify": "stratification",
             "relay": "relay", "balanced": "balanced", "pooled": "pooled", "forcing": "forcing",
+            "blockade": "blockade",
         }[switch]
         if new.pop(switch, None) is not True or old.pop(switch, False):
             raise ValueError(f"expected a {name} candidate and a control with {name} off")
@@ -283,7 +289,7 @@ if __name__ == "__main__":
     parser.add_argument("--against-rule", action="store_true")
     parser.add_argument(
         "--switch", choices=("contain", "stratify", "paired", "confirm", "defences", "relay", "balanced",
-                             "pooled", "combined", "forcing", "attack"),
+                             "pooled", "combined", "forcing", "attack", "follow", "blockade"),
         default="contain",
     )
     parser.add_argument("--seed", type=int, required=True)
