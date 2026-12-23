@@ -7,13 +7,14 @@ const { JSDOM } = require("jsdom");
 const html = readFileSync("junqi/web/index.html", "utf8");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-async function page(t, { query = "", models = ["TACTIC-001"], review = false } = {}) {
+async function page(t, { query = "", models = ["TACTIC-001"], review = false, draw } = {}) {
   const requests = [];
   let tick;
   const dom = new JSDOM(html, {
     url: "http://localhost/junqi/" + query,
     runScripts: "dangerously",
     beforeParse(w) {
+      if (draw !== undefined) w.Math.random = () => draw;
       w.setInterval = (cb) => {
         tick = cb;
         return 1;
@@ -60,6 +61,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false } =
     moved: Array(60).fill(false),
     events: [],
   };
+  const initial = requests[0].data;
   if (!review) {
     assert.equal(requests[0].data.model, el("model").value);
     await respond("new", base);
@@ -75,7 +77,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false } =
       ],
     });
   }
-  return { el, cell, respond, requests, base, begin, tick: () => tick(), running: () => !!tick };
+  return { el, cell, respond, requests, initial, base, begin, tick: () => tick(), running: () => !!tick };
 }
 
 test("links open a recorded decision in the requested private view without creating a match", async (t) => {
@@ -108,11 +110,13 @@ test("unknown logs open a normal game with the preferred available model", async
   assert.equal(el("model").value, "TACTIC-003");
 });
 
-test("007 defaults to private play and consent applies to one game only", async (t) => {
+test("008 is preferred and consent applies to one game only", async (t) => {
   const { el, requests, respond, base } = await page(t, {
-    models: ["TACTIC-005", "TACTIC-006", "TACTIC-007", "rule"],
+    models: ["TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "rule"],
   });
-  assert.equal(el("model").value, "TACTIC-007");
+  assert.equal(el("model").value, "TACTIC-008");
+  assert.equal(el("invite").hidden, false);
+  assert.equal(el("challenge").hidden, true);
   assert.equal(el("volunteer").checked, false);
   el("volunteer").checked = true;
   el("begin").click();
@@ -126,6 +130,44 @@ test("007 defaults to private play and consent applies to one game only", async 
   el("begin").click();
   assert.equal(requests[0].data.participant, undefined);
   assert.equal(requests[0].data.volunteer, undefined);
+});
+
+test("a challenge picks initiative but cannot grant consent or submit an identifier", async (t) => {
+  for (const [draw, first] of [[0.2, 0], [0.7, 1]]) {
+    const { el, initial, requests, respond, base } = await page(t, {
+      models: ["TACTIC-007", "TACTIC-008", "rule"],
+      query: "?challenge=008&volunteer=true&participant=forged&first=1",
+      draw,
+    });
+    assert.equal(initial.first, first);
+    assert.equal(initial.model, "TACTIC-008");
+    assert.equal(el("challenge").hidden, false);
+    assert.equal(el("invite").hidden, true);
+    assert.equal(el("volunteer").checked, false);
+    assert.equal(el("model").ownerDocument.defaultView.localStorage.length, 0);
+    el("first").value = String(1 - first);
+    el("first").onchange();
+    assert.equal(requests[0].data.first, 1 - first);
+    await respond("new", base);
+    el("begin").click();
+    assert.equal(requests[0].data.volunteer, undefined);
+    assert.equal(requests[0].data.participant, undefined);
+    await respond("begin", { ...base, setup: false });
+    assert.equal(el("challenge").hidden, true);
+  }
+});
+
+test("a challenge falls back without enrollment on older servers", async (t) => {
+  const { el, initial } = await page(t, {
+    models: ["TACTIC-006", "TACTIC-007"],
+    query: "?challenge=008",
+    draw: 0.7,
+  });
+  assert.equal(initial.model, "TACTIC-007");
+  assert.equal(initial.first, 0);
+  assert.equal(el("invite").hidden, true);
+  assert.equal(el("challenge").hidden, true);
+  assert.equal(el("volunteer").checked, false);
 });
 
 test("005 is preferred without 006 while older models remain selectable", async (t) => {
