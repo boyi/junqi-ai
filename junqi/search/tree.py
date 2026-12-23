@@ -93,7 +93,8 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
-        self.defended = payload["kind"] == "defended"
+        self.clearance = payload["kind"] == "clearance"
+        self.defended = self.clearance or payload["kind"] == "defended"
         self.guarded = self.defended or payload["kind"] == "guarded"
         self.ranks = Ranks()
         if self.guarded:
@@ -131,7 +132,9 @@ class Search:
         pred = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1).tolist()
         if self.guarded:
             guard = Guard(v, evidence)
-            prior = guard.adjust(v, prior, evidence, pred, defend=self.defended)
+            prior = guard.adjust(
+                v, prior, evidence, pred, defend=self.defended, clearance=self.clearance
+            )
         weights = dict(zip(v.actions, prior, strict=True))
         peak = max(prior)
         choices = sorted(

@@ -165,12 +165,11 @@ def networks(kind):
 
 
 def load_actor(path, device="cpu"):
-    # The 007 manifest pins the same 006 tensors while opting into a new
-    # search strategy. Load exactly the bytes whose digest we checked.
+    # Strategy manifests share the 006 tensors. Load the bytes we checked.
     if isinstance(path, (str, Path)) and Path(path).suffix == ".json":
         manifest = Path(path)
         spec = json.loads(manifest.read_text())
-        if spec.get("kind") != "defended" or spec.get("weights") != "guarded.pt":
+        if spec.get("kind") not in ("defended", "clearance") or spec.get("weights") != "guarded.pt":
             raise ValueError("unsupported policy manifest")
         data = manifest.with_name(spec["weights"]).read_bytes()
         if sha256(data).hexdigest() != spec.get("sha256"):
@@ -178,10 +177,10 @@ def load_actor(path, device="cpu"):
         payload = torch.load(BytesIO(data), map_location=device, weights_only=True)
         if payload["kind"] != "guarded":
             raise ValueError("expected guarded policy")
-        payload["kind"] = "defended"
+        payload["kind"] = spec["kind"]
     else:
         payload = torch.load(path, map_location=device, weights_only=True)
-    search = payload["kind"] in ("search", "guarded", "defended")
+    search = payload["kind"] in ("search", "guarded", "defended", "clearance")
     actor = networks("informed" if search else payload["kind"])[0].to(device)
     actor.load_state_dict(payload["actor"])
     if search:
