@@ -66,7 +66,7 @@ if __name__ == "__main__":
         p.add_argument("--" + name, type=Path, required=True)
     p.add_argument("--run", type=Path, nargs=2, action="append", required=True)
     p.add_argument("--seed", type=int, default=402222)
-    p.add_argument("--switch", choices=("pooled", "forcing", "attack"), default="pooled")
+    p.add_argument("--switch", choices=("pooled", "forcing", "attack", "follow", "blockade"), default="pooled")
     args = p.parse_args()
     torch.set_num_threads(1)
     result = compare(args.candidate, args.base, args.opponent, args.run, args.seed, args.switch)

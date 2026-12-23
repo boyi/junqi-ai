@@ -57,7 +57,7 @@ if __name__ == "__main__":
     for name in ("candidate", "base", "summary"):
         p.add_argument("--" + name, type=Path, required=True)
     p.add_argument("--seed", type=int, default=411600)
-    p.add_argument("--switch", choices=("forcing", "attack"), default="attack")
+    p.add_argument("--switch", choices=("forcing", "attack", "follow", "blockade"), default="attack")
     args = p.parse_args()
     torch.set_num_threads(1)
     new, old = load_pair(args.candidate, args.base, args.switch)
