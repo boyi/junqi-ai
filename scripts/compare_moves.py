@@ -35,7 +35,7 @@ def compare(v, moves, search, actors, samples, seed):
     if samples < 1 or moves[0] == moves[1] or any(a not in v.actions for a in moves):
         raise ValueError("need positive sample count and two distinct legal moves")
     e = Evidence(v.history)
-    raw = search.ranks(torch.tensor([e.features()]))[0].softmax(-1)
+    raw = search.distribution(e, v.history)
     joint = Joint(e, raw, search.joint) if search.joint is not None else None
     sampler = Sampler(e, joint.rows if joint else raw.tolist())
     rng = Random(seed)

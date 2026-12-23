@@ -19,14 +19,20 @@ def one_ply(board, action, quiet):
     return game.get_global_state()[0] + [-1]
 
 
-def screen(value, v, evidence, guesses, weights):
+def screen(value, v, evidence, guesses, weights, *, defend=False):
     """Score action averages. Never choose a different move for each world."""
     actions = sorted(a for a, p in weights.items() if p)
     results = []
+    threats = dict.fromkeys(actions, 0)
     for guess in guesses:
         board = list(v.board)
         for cell, token in evidence.at.items():
             board[cell] = -guess[token]
+        if defend:
+            from junqi._engine import raids
+
+            for move, danger in zip(actions, raids(board, v.quiet, actions), strict=True):
+                threats[move] += danger
         results.extend(one_ply(board, a, v.quiet) for a in actions)
     live = [x for x in results if isinstance(x, list)]
     estimates = iter(value(torch.tensor(live)).sigmoid().tolist() if live else [])
@@ -35,4 +41,10 @@ def screen(value, v, evidence, guesses, weights):
         scores[actions[i % len(actions)]] += next(estimates) if isinstance(x, list) else x
     # A paired rollout fit gave one ply about 19% of the weight of four
     # plies. Keep the existing deep search scale of seven.
-    return {a: weights[a] * exp(1.3 * (s / len(guesses) - 0.5)) for a, s in scores.items()}
+    # An opponent with perfect knowledge of one guessed board might know
+    # more than the real opponent. Use a soft penalty, never a legality mask.
+    low = min(threats.values(), default=0)
+    return {
+        a: weights[a] * exp(1.3 * (s / len(guesses) - 0.5) - 7 * (threats[a] - low) / len(guesses))
+        for a, s in scores.items()
+    }
