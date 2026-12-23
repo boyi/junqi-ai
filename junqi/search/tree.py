@@ -162,6 +162,12 @@ class Search:
         self.pooled = payload.get("pooled", False)
         if type(self.pooled) is not bool or (self.pooled and not self.balanced):
             raise ValueError("pooled evaluation requires a 022 balanced policy")
+        self.forcing = payload.get("forcing", False)
+        self.conditional = payload.get("conditional", False)
+        if type(self.forcing) is not bool or (self.forcing and not self.pooled):
+            raise ValueError("forcing search requires a 023 pooled policy")
+        if type(self.conditional) is not bool or (self.conditional and not self.forcing):
+            raise ValueError("conditional attacks require forcing search")
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -250,21 +256,26 @@ class Search:
 
                 prior = rerank(self.reranker, v, by_cell, risks, prior)
         result = self._search(actor, v, prior, evidence, pred, joint, guard, by_cell, risks)
-        if self.contain and 24 <= v.quiet <= 67:
+        contained = self.contain and 24 <= v.quiet <= 67
+        if contained:
             from junqi.search.containment import reconsider
 
-            return reconsider(v, result, evidence, guard, by_cell, risks)
-        if self.paired is not None:
+            result = reconsider(v, result, evidence, guard, by_cell, risks)
+        elif self.paired is not None:
             from junqi.search.paired import rescore
 
             result = rescore(self.paired, self.margin, actor, v, result, evidence, pred, guard)
-        if self.defences is not None:
+        if self.defences is not None and not contained:
             from junqi.search.defences import rescore as reconsider_defence
 
-            return reconsider_defence(
+            result = reconsider_defence(
                 self.defences, self.value, v, raw_prior, result, evidence, pred, guard, breaches,
                 relay=self.relay, balanced=self.balanced, pooled=self.pooled,
             )
+        if self.forcing:
+            from junqi.search.attack import rescore as attack
+
+            return attack(v, result, evidence, pred, guard, breaches, conditional=self.conditional)
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):

@@ -35,6 +35,26 @@ fn relays(board: Board, quiet: usize, actions: Vec<Action>) -> PyResult<Vec<bool
 }
 
 #[pyfunction]
+fn forced_lines(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    limit: usize,
+) -> PyResult<(usize, Vec<Action>)> {
+    forcing::forcing(board, ranks, quiet, limit).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn attack_support(
+    board: Board,
+    quiet: usize,
+    worlds: Vec<Board>,
+    choices: Vec<Action>,
+) -> PyResult<Vec<(usize, bool)>> {
+    forcing::support(board, quiet, worlds, &choices).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn armies(weights: [[f64; 12]; 25], count: usize, seed: u64) -> PyResult<Vec<[u8; 25]>> {
     balance::batch(weights, count, seed).map_err(|msg| match msg {
         "unbalanced quotas" => pyo3::exceptions::PyArithmeticError::new_err(msg),
@@ -158,6 +178,8 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(moves, m)?)?;
     m.add_function(wrap_pyfunction!(raids, m)?)?;
     m.add_function(wrap_pyfunction!(relays, m)?)?;
+    m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(attack_support, m)?)?;
     m.add_function(wrap_pyfunction!(armies, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark, m)?)?;
     Ok(())
