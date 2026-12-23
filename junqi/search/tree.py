@@ -127,6 +127,9 @@ class Search:
         ):
             raise ValueError("stratification needs endgame raid search without a layout model")
         self.paired = None
+        self.confirm = payload.get("confirm", False)
+        if type(self.confirm) is not bool or (self.confirm and "paired" not in payload):
+            raise ValueError("confirmation requires a paired checkpoint")
         if "paired" in payload:
             from junqi.search.paired import PairedValue
 

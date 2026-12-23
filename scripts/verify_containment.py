@@ -62,7 +62,7 @@ def read_run(folder, opponent):
 
 
 @torch.no_grad()
-def paired_decision(candidate, base, v, moves):
+def paired_decision(candidate, base, v, moves, *, require_accept=True):
     """Recover the ordered 016 shortlist and verify the required score gap."""
     e = Evidence(v.history)
     choices = shortlist(v, probabilities(base, v), Guard(v, e))
@@ -73,10 +73,18 @@ def paired_decision(candidate, base, v, moves):
     scores = candidate.search.paired(x)
     if not scores[1] - scores[0] > candidate.search.margin:
         raise ValueError("paired margin not reached")
-    return dict(
+    result = dict(
         worlds=len(x), moves=moves, scores=scores.tolist(),
         threats=x[..., 1].mean(0).tolist(), short=x[..., -2].mean(0).tolist(),
     )
+    if candidate.search.confirm:
+        from junqi.search.confirm import confirmation
+
+        check = confirmation(base, v, e, rows, moves, result["threats"])
+        if require_accept and not check["accept"]:
+            raise ValueError("unconfirmed change")
+        result["confirmation"] = check
+    return result
 
 
 def divergence(a, b, candidate, base, switch="contain"):
@@ -95,9 +103,9 @@ def divergence(a, b, candidate, base, switch="contain"):
         for actor, event in ((candidate, x), (base, y)):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
-        if switch in ("stratify", "paired"):
+        if switch in ("stratify", "paired", "confirm"):
             moves = [rotate(ev[1:3], side) for ev in (y, x)]
-            if switch == "paired":
+            if switch in ("paired", "confirm"):
                 details = paired_decision(candidate, base, v, moves)
             else:
                 report = estimate(candidate.search, v)
@@ -172,7 +180,9 @@ def load_pair(candidate, base, switch="contain"):
     """Ensure the weights and every other search setting are frozen."""
     new = torch.load(candidate, map_location="cpu", weights_only=True)
     old = torch.load(base, map_location="cpu", weights_only=True)
-    if switch == "paired":
+    if switch in ("paired", "confirm"):
+        if switch == "confirm" and new.pop("confirm", None) is not True:
+            raise ValueError("expected independent confirmation")
         if "paired" not in new or "paired" in old:
             raise ValueError("expected a paired candidate and a control with paired value off")
         for field in ("paired", "paired_margin", "paired_epoch"):
@@ -199,7 +209,9 @@ if __name__ == "__main__":
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--run", action="append", nargs="+", type=Path, required=True)
     parser.add_argument("--against-rule", action="store_true")
-    parser.add_argument("--switch", choices=("contain", "stratify", "paired"), default="contain")
+    parser.add_argument(
+        "--switch", choices=("contain", "stratify", "paired", "confirm"), default="contain",
+    )
     parser.add_argument("--seed", type=int, required=True)
     args = parser.parse_args()
     torch.set_num_threads(1)
