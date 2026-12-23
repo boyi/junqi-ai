@@ -65,21 +65,25 @@ def choose(actor, v):
     return v.actions[p.index(max(p))]
 
 
-def compare(rec, actor, opponent):
+def compare(rec, actor, opponent, *, containment=None):
     """Follow a recorded game until the first changed decision, then play it out."""
     if sorted(rec["players"]) != ["a", "b"]:
         raise ValueError("expected two model opponents")
     replay(rec)
     side = rec["players"].index("a")
+    window = range(24, 68) if containment is not None else (69,)
     quiet = checked = 0
     for ply, event in enumerate(rec["events"]):
-        if quiet == 69 and event[0] == side:
+        if quiet in window and event[0] == side:
             v = decision(rec, ply)
             move = choose(actor, v)
             if move != rotate(event[1:3], side):
                 raise ValueError("original move does not match model A")
             checked += 1
-            other = alternative(actor.search, v, move)
+            other = (
+                choose(containment, v) if containment is not None
+                else alternative(actor.search, v, move)
+            )
             if other != move:
                 # Only after the public choice can the referee resolve it
                 # against the actual opening. Both policies still see masks.
@@ -92,12 +96,15 @@ def compare(rec, actor, opponent):
                     obs = sim.decision()
                     if sim.game.current_player() == 1:
                         sim.move(choose(opponent, obs))
+                    elif containment is not None:
+                        sim.move(choose(containment, obs))
                     else:
                         sim.move(alternative(actor.search, obs, choose(actor, obs)))
                 winner, reason = sim.game.result()
                 before = rec["result"][0]
                 return checked, dict(
                     game=rec["game"], ply=ply + 1, original=move, action=other,
+                    quiet=quiet, continuation=len(sim.prefix),
                     before=0.5 if before == 2 else int(before == side),
                     after=0.5 if winner == 2 else int(winner == 0), reason=reason,
                 )
@@ -110,15 +117,22 @@ if __name__ == "__main__":
     p.add_argument("files", nargs="+", type=Path)
     p.add_argument("--agent-a", required=True)
     p.add_argument("--agent-b", required=True)
+    p.add_argument("--contain", action="store_true", help="test containment on top of A")
     args = p.parse_args()
     torch.set_num_threads(1)
     a, b = load_actor(args.agent_a), load_actor(args.agent_b)
-    if getattr(getattr(a, "search", None), "returns", None) is None:
+    candidate = None
+    if args.contain:
+        if not getattr(getattr(a, "search", None), "endgame", False) or a.search.contain:
+            p.error("agent A must use endgame guards with containment disabled")
+        candidate = load_actor(args.agent_a)
+        candidate.search.contain = True
+    elif getattr(getattr(a, "search", None), "returns", None) is None:
         p.error("agent A must include a return network")
     for path in args.files:
         changes, decisions = [], 0
         for rec in records(path):
-            n, diff = compare(rec, a, b)
+            n, diff = compare(rec, a, b, containment=candidate)
             decisions += n
             if diff is not None:
                 changes.append(diff)

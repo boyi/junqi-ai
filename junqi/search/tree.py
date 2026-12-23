@@ -94,6 +94,9 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
+        self.contain = payload.get("contain", False)
+        if self.contain and payload["kind"] != "endgame":
+            raise ValueError("containment requires endgame guards")
         self.returns = None
         self.exchange_odds = payload.get("exchange_odds", False)
         if "returns" in payload:
@@ -182,6 +185,7 @@ class Search:
 
             joint = Joint(evidence, raw, self.joint)
         pred = joint.rows if joint else raw.tolist()
+        guard = by_cell = risks = None
         if self.guarded:
             guard = Guard(v, evidence)
             breaches = set() if self.intercept else None
@@ -203,6 +207,14 @@ class Search:
                 from junqi.search.rerank import rerank
 
                 prior = rerank(self.reranker, v, by_cell, risks, prior)
+        result = self._search(actor, v, prior, evidence, pred, joint, guard, by_cell, risks)
+        if self.contain and 24 <= v.quiet <= 67:
+            from junqi.search.containment import reconsider
+
+            return reconsider(v, result, evidence, guard, by_cell, risks)
+        return result
+
+    def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
         weights = dict(zip(v.actions, prior, strict=True))
         if self.coverage:
             choices = [a for a in v.actions if weights[a]]

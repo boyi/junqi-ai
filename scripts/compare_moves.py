@@ -31,7 +31,7 @@ def finish(board, v, move, actors):
 
 
 @torch.no_grad()
-def compare(v, moves, search, actors, samples, seed):
+def compare(v, moves, search, actors, samples, seed, *, second_ours=None):
     if samples < 1 or moves[0] == moves[1] or any(a not in v.actions for a in moves):
         raise ValueError("need positive sample count and two distinct legal moves")
     e = Evidence(v.history)
@@ -40,13 +40,15 @@ def compare(v, moves, search, actors, samples, seed):
     sampler = Sampler(e, joint.rows if joint else raw.tolist())
     rng = Random(seed)
     scores = []
+    second = actors if second_ours is None else (second_ours, actors[1])
     for _ in range(samples):
         board = opening(v)
         for i, rank in sampler.draw(rng, joint).items():
             board[i] = -rank
-        scores.append([finish(board, v, move, actors) for move in moves])
+        scores.append([finish(board, v, moves[0], actors), finish(board, v, moves[1], second)])
     a, b = np.array(scores).T
     return dict(
+        separate_policies=second_ours is not None,
         moves=moves,
         samples=samples,
         mean=[a.mean(), b.mean()],
@@ -64,6 +66,7 @@ if __name__ == "__main__":
     p.add_argument("--moves", nargs=4, type=int, required=True, help="two canonical src dst pairs")
     p.add_argument("--belief", default="junqi/web/joint.json")
     p.add_argument("--ours", default="junqi/web/coverage.json")
+    p.add_argument("--second-ours", help="continue the second branch with this policy")
     p.add_argument("--opponent", default="junqi/web/tactic010.pt")
     p.add_argument("--samples", type=int, default=64)
     p.add_argument("--seed", type=int, default=260013)
@@ -76,4 +79,5 @@ if __name__ == "__main__":
     actors = load_actor(args.ours), load_actor(args.opponent)
     moves = (tuple(args.moves[:2]), tuple(args.moves[2:]))
     search = load_actor(args.belief).search
-    print(json.dumps(compare(v, moves, search, actors, args.samples, args.seed)))
+    second = load_actor(args.second_ours) if args.second_ours else None
+    print(json.dumps(compare(v, moves, search, actors, args.samples, args.seed, second_ours=second)))
