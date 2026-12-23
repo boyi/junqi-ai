@@ -24,6 +24,8 @@
 
 [021 接力攻旗实验](docs/TACTIC-021.md)沿用 020 的权重，允许敌方多枚棋子配合攻旗。可在离线棋谱上比较单步纠错和连续防守，并复查被否决的建议。需要重新编译 Rust 引擎。
 
+[022](docs/TACTIC-022.md) 在一批假想布阵中平衡暗子身份。[023](docs/TACTIC-023.md) 消除了这批布阵的排列顺序对防守估值的影响。1,024 局换边未显示棋力提升。复盘还比较了同一着棋由不同策略接手续弈时，训练标签会怎样变化。两版均为离线实验。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
