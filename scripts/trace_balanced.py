@@ -23,12 +23,12 @@ from scripts.verify_containment import load_pair, read_run
 def before_defence(actor):
     root = deepcopy(actor)
     root.search.defences = None
-    root.search.relay = root.search.balanced = False
+    root.search.relay = root.search.balanced = root.search.pooled = False
     return root
 
 
 @torch.no_grad()
-def trace(root, base, candidate, v):
+def defence_inputs(root, v):
     weights = probabilities(root, v)
     original = v.actions[weights.index(max(weights))]
     prior = root(encode([v], informed=True)).softmax(1)[0].tolist()
@@ -41,6 +41,12 @@ def trace(root, base, candidate, v):
     moves = options(v, g, breaches)
     if weights.count(max(weights)) != 1 or len(moves) < 2 or original not in moves:
         raise ValueError("no defence comparison at this prefix")
+    return original, prior, e, rows, moves
+
+
+@torch.no_grad()
+def trace(root, base, candidate, v):
+    original, prior, e, rows, moves = defence_inputs(root, v)
     actions, passes = [], []
     for model, draw in ((base, sample), (candidate, balanced.sample)):
         boards = list(draw(v, e, rows))
