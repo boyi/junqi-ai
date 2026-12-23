@@ -14,7 +14,7 @@ def opens_route(board, action, target):
     return any(y == target and after[x] == 1 for x, y in moves(after, 0))
 
 
-def clearance_prior(v, guard, prior, risks, prediction):
+def clearance_prior(v, guard, prior, risks, prediction, *, flag_route=False):
     if guard.forced or guard.danger or v.quiet >= 68:
         return prior
     board = v.board
@@ -61,6 +61,16 @@ def clearance_prior(v, guard, prior, risks, prediction):
         # The identity is uncertain, so keep a nonzero weight.
         if plans or prediction[target][10] >= 0.65:
             weights[k] *= 0.02
+            priority = 1.5 * prior[k]
+            # A very likely mine immediately in front of a known flag can
+            # justify opening the railway even when the blocked attack has
+            # a tiny prior. Only promote routes already screened for safety.
+            if (
+                flag_route
+                and guard.known.get(target - 5) == {12}
+                and prediction[target][10] >= 0.8
+            ):
+                priority = max(priority, 2.5 * max(prior[a] for a in safe))
             for a in plans:
-                weights[a] = max(weights[a], 1.5 * prior[k])
+                weights[a] = max(weights[a], priority)
     return weights

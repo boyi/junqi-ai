@@ -49,9 +49,10 @@ def attack(ply, side=0, mirror=False):
     return reconstruct([own[cell(i)] for i in range(60)], side, side, events)
 
 
+@pytest.mark.parametrize("name", ["TACTIC-007", "TACTIC-010"])
 @pytest.mark.parametrize("ply", [14, 16])
 @pytest.mark.parametrize("mirror", [False, True])
-def test_preempt_incursion(ply, mirror):
+def test_preempt_incursion(ply, mirror, name):
     torch.set_num_threads(1)
     v = attack(ply, mirror=mirror)
     assert attack(ply, 1, mirror) == v
@@ -60,7 +61,7 @@ def test_preempt_incursion(ply, mirror):
     guard = Guard(v, Evidence(v.history))
     assert guard.known[intruder] == {6, 7, 8, 9}
     assert (intruder, camp) in moves(guard.possible, 1)
-    model = load_actor(BUNDLED["TACTIC-007"])
+    model = load_actor(BUNDLED[name])
     weights = probabilities(model, v)
     i, j = v.actions[weights.index(max(weights))]
     assert j == camp

@@ -95,6 +95,7 @@ class Search:
 
     def __init__(self, payload):
         self.endgame = payload["kind"] == "endgame"
+        self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
         self.guarded = self.defended or payload["kind"] == "guarded"
@@ -135,7 +136,9 @@ class Search:
         if self.guarded:
             guard = Guard(v, evidence)
             prior = guard.adjust(
-                v, prior, evidence, pred, defend=self.defended, clearance=self.clearance
+                v, prior, evidence, pred,
+                defend=self.defended, clearance=self.clearance,
+                flag_route=self.flag_route,
             )
             if self.endgame:
                 rows = dict(zip(ORIGINS, pred, strict=True))

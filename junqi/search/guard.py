@@ -161,7 +161,9 @@ class Guard:
             risks[i, j] = risk
         return risks
 
-    def adjust(self, v, prior, evidence, prediction, *, defend=False, clearance=False):
+    def adjust(
+        self, v, prior, evidence, prediction, *, defend=False, clearance=False, flag_route=False
+    ):
         # The old mask can force a now disproved defence. Fall back only
         # within the narrowed legal set when no old probability remains.
         live = {a for a, p in zip(v.actions, prior) if p > 0}
@@ -197,7 +199,7 @@ class Guard:
                     delta += 3 * remove
             weights.append((p or 1.0) * exp(delta - 6 * risks.get((i, j), 0)))
         if clearance:
-            weights = clearance_prior(v, self, weights, risks, by_cell)
+            weights = clearance_prior(v, self, weights, risks, by_cell, flag_route=flag_route)
         if defend:
             weights = camp_prior(v, self, weights, risks)
         total = sum(weights)

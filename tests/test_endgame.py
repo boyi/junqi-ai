@@ -60,8 +60,9 @@ def position(mirror, side):
     return reconstruct([OWN[cell(i)] for i in range(60)], side, side, events)
 
 
+@pytest.mark.parametrize("name", ["TACTIC-009", "TACTIC-010"])
 @pytest.mark.parametrize("mirror", [False, True])
-def test_keep_the_last_platoon(mirror):
+def test_keep_the_last_platoon(mirror, name):
     torch.set_num_threads(1)
     v = position(mirror, 0)
     assert position(mirror, 1) == v
@@ -73,7 +74,7 @@ def test_keep_the_last_platoon(mirror):
     if not mirror:
         old = probabilities(load_actor(BUNDLED["TACTIC-008"]), v)
         assert v.actions[old.index(max(old))] == attack
-    model = load_actor(BUNDLED["TACTIC-009"])
+    model = load_actor(BUNDLED[name])
     scores = probabilities(model, v)
     assert scores[v.actions.index(attack)] == 0
     assert probabilities(model, replace(v, actions=v.actions[::-1]))[::-1] == pytest.approx(scores)
