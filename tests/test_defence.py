@@ -49,7 +49,7 @@ def attack(ply, side=0, mirror=False):
     return reconstruct([own[cell(i)] for i in range(60)], side, side, events)
 
 
-@pytest.mark.parametrize("name", ["TACTIC-007", "TACTIC-010"])
+@pytest.mark.parametrize("name", ["TACTIC-007", "TACTIC-010", "TACTIC-012"])
 @pytest.mark.parametrize("ply", [14, 16])
 @pytest.mark.parametrize("mirror", [False, True])
 def test_preempt_incursion(ply, mirror, name):

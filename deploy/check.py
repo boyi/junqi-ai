@@ -33,7 +33,7 @@ def check(host, port):
     model = next(
         m
         for m in (
-            "TACTIC-010", "TACTIC-009", "TACTIC-008", "TACTIC-007", "TACTIC-006",
+            "TACTIC-012", "TACTIC-010", "TACTIC-009", "TACTIC-008", "TACTIC-007", "TACTIC-006",
             "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001",
         )
         if m in catalog["models"]
@@ -50,7 +50,7 @@ def check(host, port):
     assert sum(choice[3] for choice in rec["choices"]) == 1
     assert abs(sum(choice[1] for choice in rec["choices"]) - 1) < 1e-5
     if (
-        model in ("TACTIC-004", "TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010")
+        model in ("TACTIC-004", "TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012")
         and "TACTIC-003-cases" in catalog["logs"]
     ):
         for game, ply, side in [(1, 37, 0), (2, 31, 0), (3, 34, 0), (4, 34, 0), (5, 33, 1)]:
@@ -58,7 +58,7 @@ def check(host, port):
             assert next(c[2] for c in rec["choices"] if c[3]) == 0
             assert abs(sum(c[2] for c in rec["choices"]) - 1) < 1e-5
     if (
-        model in ("TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010")
+        model in ("TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012")
         and "TACTIC-005-cases" in catalog["logs"]
     ):
         for game, step, side in [(1, 42, 1), (2, 50, 0), (3, 44, 0), (4, 28, 0), (5, 43, 1)]:

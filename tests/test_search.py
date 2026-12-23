@@ -23,7 +23,7 @@ from junqi.web.service import BUNDLED, Service
 
 
 @pytest.fixture(
-    scope="module", params=["TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010"]
+    scope="module", params=["TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012"]
 )
 def actor(request):
     torch.set_num_threads(1)

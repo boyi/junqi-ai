@@ -60,7 +60,7 @@ def position(mirror, side):
     return reconstruct([OWN[cell(i)] for i in range(60)], side, side, events)
 
 
-@pytest.mark.parametrize("name", ["TACTIC-009", "TACTIC-010"])
+@pytest.mark.parametrize("name", ["TACTIC-009", "TACTIC-010", "TACTIC-012"])
 @pytest.mark.parametrize("mirror", [False, True])
 def test_keep_the_last_platoon(mirror, name):
     torch.set_num_threads(1)
