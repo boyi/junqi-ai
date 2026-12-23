@@ -132,13 +132,13 @@ def divergence(a, b, candidate, base, switch="contain"):
         for actor, event in ((candidate, x), (base, y)):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
-        if switch in ("stratify", "paired", "confirm", "defences", "relay", "balanced", "combined"):
+        if switch in ("stratify", "paired", "confirm", "defences", "relay", "balanced", "pooled", "combined"):
             moves = [rotate(ev[1:3], side) for ev in (y, x)]
             if switch in ("defences", "relay"):
                 details = defence_decision(candidate, base, v)
                 if not details or not details["accept"] or details["moves"] != moves:
                     raise ValueError("defence comparison did not reproduce the switch")
-            elif switch in ("combined", "balanced"):
+            elif switch in ("combined", "balanced", "pooled"):
                 # Either defence pass can change. Record both final choices.
                 details = dict(moves=moves)
             elif switch in ("paired", "confirm"):
@@ -155,7 +155,7 @@ def divergence(a, b, candidate, base, switch="contain"):
             board = replay(a, k).get_global_state()[0]
             if side:
                 board = [-r for r in board[::-1]]
-            if switch in ("relay", "balanced"):
+            if switch in ("relay", "balanced", "pooled"):
                 from junqi._engine import relays
 
                 details["actual_relay"] = relays(board, v.quiet, moves)
@@ -234,7 +234,7 @@ def load_pair(candidate, base, switch="contain"):
     elif switch != "defences":
         name = {
             "contain": "containment", "stratify": "stratification",
-            "relay": "relay", "balanced": "balanced",
+            "relay": "relay", "balanced": "balanced", "pooled": "pooled",
         }[switch]
         if new.pop(switch, None) is not True or old.pop(switch, False):
             raise ValueError(f"expected a {name} candidate and a control with {name} off")
@@ -257,7 +257,7 @@ if __name__ == "__main__":
     parser.add_argument("--run", action="append", nargs="+", type=Path, required=True)
     parser.add_argument("--against-rule", action="store_true")
     parser.add_argument(
-        "--switch", choices=("contain", "stratify", "paired", "confirm", "defences", "relay", "balanced", "combined"),
+        "--switch", choices=("contain", "stratify", "paired", "confirm", "defences", "relay", "balanced", "pooled", "combined"),
         default="contain",
     )
     parser.add_argument("--seed", type=int, required=True)

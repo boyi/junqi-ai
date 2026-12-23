@@ -159,6 +159,9 @@ class Search:
         self.balanced = payload.get("balanced", False)
         if type(self.balanced) is not bool or (self.balanced and not self.relay):
             raise ValueError("balanced sampling requires a 021 relay policy")
+        self.pooled = payload.get("pooled", False)
+        if type(self.pooled) is not bool or (self.pooled and not self.balanced):
+            raise ValueError("pooled evaluation requires a 022 balanced policy")
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -260,7 +263,7 @@ class Search:
 
             return reconsider_defence(
                 self.defences, self.value, v, raw_prior, result, evidence, pred, guard, breaches,
-                relay=self.relay, balanced=self.balanced,
+                relay=self.relay, balanced=self.balanced, pooled=self.pooled,
             )
         return result
 
