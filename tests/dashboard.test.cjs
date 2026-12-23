@@ -132,13 +132,16 @@ test("008 stays available on older servers and consent applies to one game only"
   assert.equal(requests[0].data.volunteer, undefined);
 });
 
-test("010 challenge links track the selected model and keep 008 links usable", async (t) => {
-  const models = ["TACTIC-008", "TACTIC-009", "TACTIC-010", "rule"];
+test("012 challenge links track the selected model and keep older links usable", async (t) => {
+  const models = ["TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "rule"];
   const home = await page(t, { models });
-  assert.equal(home.initial.model, "TACTIC-010");
-  assert.equal(home.el("invite").getAttribute("href"), "?challenge=010");
+  assert.equal(home.initial.model, "TACTIC-012");
+  assert.equal(home.el("invite").getAttribute("href"), "?challenge=012");
+  const legacy = await page(t, { models: models.filter((m) => m !== "TACTIC-012") });
+  assert.equal(legacy.initial.model, "TACTIC-010");
+  assert.equal(legacy.el("invite").getAttribute("href"), "?challenge=010");
   assert.equal(home.el("volunteer").checked, false);
-  for (const version of ["010", "008"]) {
+  for (const version of ["012", "010", "008"]) {
     const { initial, el, requests, base, respond } = await page(t, {
       models,
       query: "?challenge=" + version + "&volunteer=true&participant=forged",
