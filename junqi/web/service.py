@@ -18,7 +18,9 @@ from junqi.search.evidence import Evidence
 from junqi.search.sampling import supported
 from junqi.training.storage import records
 
+OPTIONAL = {"TACTIC-014": Path(__file__).with_name("tactic014.pt")}
 BUNDLED = {
+    **{name: path for name, path in OPTIONAL.items() if path.is_file()},
     "TACTIC-012": Path(__file__).with_name("coverage.json"),
     "TACTIC-010": Path(__file__).with_name("tactic010.pt"),
     "TACTIC-009": Path(__file__).with_name("endgame.json"),
@@ -161,7 +163,8 @@ class Service:
             if not first or "events" not in first:
                 continue
             self.logs[folder.name] = folder
-            if (folder / "actor.pt").is_file():
+            # A replay folder cannot install or replace a challenge checkpoint.
+            if folder.name not in OPTIONAL and (folder / "actor.pt").is_file():
                 self.files[folder.name] = folder / "actor.pt"
         for name, path in BUNDLED.items():
             self.files.setdefault(name, path)

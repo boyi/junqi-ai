@@ -7,5 +7,6 @@ __pycache__/
 .ruff_cache/
 engine/target/
 experiments/
+/junqi/web/tactic014.pt
 .DS_Store
 node_modules/

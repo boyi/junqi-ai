@@ -30,14 +30,11 @@ def check(host, port):
     assert request("POST", "/junqi/api", {"op": "catalog"}, "https://invalid.example")[0] == 403
     catalog = api("catalog")
     assert "TACTIC-001" in catalog["models"]
-    model = next(
-        m
-        for m in (
-            "TACTIC-012", "TACTIC-010", "TACTIC-009", "TACTIC-008", "TACTIC-007", "TACTIC-006",
-            "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001",
-        )
-        if m in catalog["models"]
+    defended = (
+        "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-009", "TACTIC-008", "TACTIC-007", "TACTIC-006",
     )
+    informed = (*defended, "TACTIC-005", "TACTIC-004")
+    model = next(m for m in (*informed, "TACTIC-003", "TACTIC-001") if m in catalog["models"])
     for side in (0, 1):
         state = api("new", side=side, first=side, model=model)
         assert state["cells"].count(-13) == 25
@@ -49,18 +46,12 @@ def check(host, port):
     rec = api("review", log="TACTIC-001-vs-rule", game=1, side=0, ply=0, model="TACTIC-001")
     assert sum(choice[3] for choice in rec["choices"]) == 1
     assert abs(sum(choice[1] for choice in rec["choices"]) - 1) < 1e-5
-    if (
-        model in ("TACTIC-004", "TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012")
-        and "TACTIC-003-cases" in catalog["logs"]
-    ):
+    if model in informed and "TACTIC-003-cases" in catalog["logs"]:
         for game, ply, side in [(1, 37, 0), (2, 31, 0), (3, 34, 0), (4, 34, 0), (5, 33, 1)]:
             rec = api("review", log="TACTIC-003-cases", game=game, side=side, ply=ply, model=model)
             assert next(c[2] for c in rec["choices"] if c[3]) == 0
             assert abs(sum(c[2] for c in rec["choices"]) - 1) < 1e-5
-    if (
-        model in ("TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012")
-        and "TACTIC-005-cases" in catalog["logs"]
-    ):
+    if model in defended and "TACTIC-005-cases" in catalog["logs"]:
         for game, step, side in [(1, 42, 1), (2, 50, 0), (3, 44, 0), (4, 28, 0), (5, 43, 1)]:
             rec = api(
                 "review", log="TACTIC-005-cases", game=game, side=side, ply=step - 1, model=model
