@@ -22,6 +22,8 @@
 
 可选的 [020 防守实验](docs/TACTIC-020.md)会重新考虑搜索中被筛掉的防守着。训练后复制 `experiments/020/fit/2002.pt` 到 `junqi/web/tactic020.pt`，重启后可从下拉框或[随机先手挑战 020](http://127.0.0.1:8821/?challenge=020) 进入。保留原首页默认对手。运行 `python -m junqi.human --model TACTIC-020` 单独统计自愿参加的对局。
 
+[021 接力攻旗实验](docs/TACTIC-021.md)沿用 020 的权重，允许敌方多枚棋子配合攻旗。可在离线棋谱上比较单步纠错和连续防守，并复查被否决的建议。需要重新编译 Rust 引擎。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
