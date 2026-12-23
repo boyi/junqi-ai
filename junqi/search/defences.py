@@ -98,13 +98,13 @@ def recommendation(model, x, i):
 
 
 @torch.no_grad()
-def evaluate(model, value, v, prior, original, e, rows, moves, boards=None):
+def evaluate(model, value, v, prior, original, e, rows, moves, boards=None, draw=sample):
     """Inspect a proposal and its independent raid check from a single view."""
     if len(moves) < 2 or original not in moves:
         return
     i = moves.index(original)
     if boards is None:
-        boards = list(sample(v, e, rows))
+        boards = list(draw(v, e, rows))
     if not any(raids(b, v.quiet, [original])[0] for b in boards):
         return
     counts = danger(v, boards, moves)
@@ -116,7 +116,7 @@ def evaluate(model, value, v, prior, original, e, rows, moves, boards=None):
         return
     j, gain, reduction = choice
     actions = [original, moves[j]]
-    check = danger(v, sample(v, e, rows, tag="defence-check", count=32), actions)
+    check = danger(v, draw(v, e, rows, tag="defence-check", count=32), actions)
     return dict(
         moves=actions, counts=[counts[i], counts[j]], check=check,
         gain=gain, reduction=reduction, choices=len(moves),
@@ -124,15 +124,19 @@ def evaluate(model, value, v, prior, original, e, rows, moves, boards=None):
     )
 
 
-def rescore(model, value, v, prior, result, e, rows, guard, breaches, *, relay=False):
+def rescore(model, value, v, prior, result, e, rows, guard, breaches, *, relay=False, balanced=False):
     moves = options(v, guard, breaches)
     if len(moves) < 2 or result.count(max(result)) != 1:
         return result
     i = result.index(max(result))
     if v.actions[i] not in moves:
         return result
-    boards = list(sample(v, e, rows))
-    info = evaluate(model, value, v, prior, v.actions[i], e, rows, moves, boards)
+    if balanced:
+        from junqi.search.balanced import sample as draw
+    else:
+        draw = sample
+    boards = list(draw(v, e, rows))
+    info = evaluate(model, value, v, prior, v.actions[i], e, rows, moves, boards, draw)
     if info and info["accept"]:
         j = v.actions.index(info["moves"][1])
         result = result.copy()
@@ -141,7 +145,7 @@ def rescore(model, value, v, prior, result, e, rows, guard, breaches, *, relay=F
     if relay:
         from junqi.search.relay import propose
 
-        plan = propose(model, value, v, prior, v.actions[i], e, rows, moves, boards)
+        plan = propose(model, value, v, prior, v.actions[i], e, rows, moves, boards, draw)
         if plan and plan["accept"]:
             j = v.actions.index(plan["moves"][1])
             result = result.copy()
