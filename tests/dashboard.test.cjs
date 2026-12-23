@@ -110,7 +110,7 @@ test("unknown logs open a normal game with the preferred available model", async
   assert.equal(el("model").value, "TACTIC-003");
 });
 
-test("008 is preferred and consent applies to one game only", async (t) => {
+test("008 stays available on older servers and consent applies to one game only", async (t) => {
   const { el, requests, respond, base } = await page(t, {
     models: ["TACTIC-005", "TACTIC-006", "TACTIC-007", "TACTIC-008", "rule"],
   });
@@ -130,6 +130,40 @@ test("008 is preferred and consent applies to one game only", async (t) => {
   el("begin").click();
   assert.equal(requests[0].data.participant, undefined);
   assert.equal(requests[0].data.volunteer, undefined);
+});
+
+test("010 challenge links track the selected model and keep 008 links usable", async (t) => {
+  const models = ["TACTIC-008", "TACTIC-009", "TACTIC-010", "rule"];
+  const home = await page(t, { models });
+  assert.equal(home.initial.model, "TACTIC-010");
+  assert.equal(home.el("invite").getAttribute("href"), "?challenge=010");
+  assert.equal(home.el("volunteer").checked, false);
+  for (const version of ["010", "008"]) {
+    const { initial, el, requests, base, respond } = await page(t, {
+      models,
+      query: "?challenge=" + version + "&volunteer=true&participant=forged",
+      draw: 0.8,
+    });
+    assert.equal(initial.first, 1);
+    assert.equal(initial.model, "TACTIC-" + version);
+    assert.equal(el("challengeTitle").textContent, "挑战 " + version);
+    assert.equal(el("challenge").hidden, false);
+    assert.equal(el("volunteer").checked, false);
+    const other = version === "010" ? "008" : "010";
+    el("volunteer").checked = true;
+    el("model").value = "TACTIC-" + other;
+    el("model").onchange();
+    assert.equal(requests[0].data.model, "TACTIC-" + other);
+    await respond("new", base);
+    assert.equal(el("challenge").hidden, true);
+    assert.equal(el("invite").hidden, false);
+    assert.equal(el("invite").getAttribute("href"), "?challenge=" + other);
+    assert.equal(el("volunteer").checked, false);
+    el("begin").click();
+    assert.equal(requests[0].data.participant, undefined);
+    assert.equal(requests[0].data.volunteer, undefined);
+    await respond("begin", { ...base, setup: false });
+  }
 });
 
 test("a challenge picks initiative but cannot grant consent or submit an identifier", async (t) => {

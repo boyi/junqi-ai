@@ -379,7 +379,7 @@
       <div id="subtitle"></div>
       <div class="box">
         <div id="challenge" hidden>
-          <strong>挑战 008</strong> · 打开链接时随机决定先手，可自行调整。
+          <strong id="challengeTitle"></strong> · 打开链接时随机决定先手，可自行调整。
           想帮忙评估棋力，可以在开局前勾选下方选项。
         </div>
         <div id="logs" hidden>
@@ -408,7 +408,7 @@
           ><span id="modelLabel">电脑对手</span
           ><select id="model"></select
         ></label>
-        <a id="invite" hidden href="?challenge=008" target="_blank" rel="noopener">打开随机先手挑战 ↗</a>
+        <a id="invite" hidden target="_blank" rel="noopener">打开随机先手挑战 ↗</a>
         <label id="study" hidden>
           <input id="volunteer" type="checkbox" autocomplete="off" />
           我本人下棋，愿意参加本局棋力评估
@@ -640,7 +640,8 @@
       }
       shownEvents = events;
     }
-    let challenge = false;
+    const challenges = ["TACTIC-010", "TACTIC-008"];
+    let challenge = null;
     function render(s) {
       state = s;
       selected = null;
@@ -660,9 +661,15 @@
         (watching ? "回看本局" : reviewing ? "棋谱复盘" : $("model").selectedOptions[0].text);
       $("begin").hidden = !s.setup;
       $("study").hidden = reviewing || watching || !s.setup || $("model").value === "rule";
-      const canChallenge = !$("study").hidden && $("model").value === "TACTIC-008";
-      $("challenge").hidden = !canChallenge || !challenge;
-      $("invite").hidden = !canChallenge || challenge;
+      const opponent = $("model").value;
+      const canChallenge = !$("study").hidden && challenges.includes(opponent);
+      $("challenge").hidden = !canChallenge || challenge !== opponent;
+      $("invite").hidden = !canChallenge || challenge === opponent;
+      if (canChallenge) {
+        const version = opponent.slice(-3);
+        $("challengeTitle").textContent = "挑战 " + version;
+        $("invite").setAttribute("href", "?challenge=" + version);
+      }
       $("watch").hidden = reviewing || watching || !s.result || !s.opening;
       $("new").textContent = s.setup ? "重新布阵" : "新对局";
       $("fullBox").hidden = !(reviewing || watching || s.result);
@@ -1014,7 +1021,7 @@
       .then((data) => {
         names = data.pieces;
         for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
-        const preferred = ["TACTIC-008", "TACTIC-007", "TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
+        const preferred = ["TACTIC-010", "TACTIC-008", "TACTIC-009", "TACTIC-007", "TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
           data.models.includes(id)
         );
         if (preferred) $("model").value = preferred;
@@ -1024,9 +1031,11 @@
         const params = new URLSearchParams(location.search);
         const log = params.get("log");
         if (!data.logs.includes(log)) {
-          challenge = params.get("challenge") === "008" && data.models.includes("TACTIC-008");
+          challenge = challenges.find((id) =>
+            id === "TACTIC-" + params.get("challenge") && data.models.includes(id)
+          );
           if (challenge) {
-            $("model").value = "TACTIC-008";
+            $("model").value = challenge;
             $("first").value = Math.random() < 0.5 ? "0" : "1";
           }
           return mode(false);
