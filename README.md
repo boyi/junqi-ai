@@ -1,6 +1,6 @@
 # 双人暗棋 AI
 
-5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-010](junqi/web/tactic010.pt) 使用延长训练的暗子识别网络，保留 [009 的残局判断](docs/TACTIC-009.md)，并优先考虑给工兵让路排掉疑似旗前雷。参见 [010 的复测与局限](docs/TACTIC-010.md)和[历史版本实测](docs/RESULTS.md)。AI 对战成绩不能直接代表真人胜率。
+5×12 双人陆战棋，双方独立秘密布阵。Rust 裁判和 PyTorch 支持人机对局、自博弈训练、同阵换边评估和逐手复盘。默认对手 [TACTIC-012](docs/TACTIC-012.md) 沿用 [010](docs/TACTIC-010.md) 的网络与 [011](docs/TACTIC-011.md) 的防守筛查。所有通过筛查的走法共用四份相容布阵，先比较走一步后的结果，再选最多三着深入搜索。参见[历史版本实测](docs/RESULTS.md)。AI 对战成绩不能直接代表真人胜率。
 
 ## 直接对局
 
@@ -16,7 +16,7 @@
 
 “棋谱复盘”读取本地 `experiments/*/replay.jsonl`。新环境可先运行下方对战命令生成棋谱。按局号、手数和执棋方查看原策略与另一模型的候选概率。只在该视角轮到行动时展示，● 表示实战选择。点开全知视角也只按当时的信息计算概率。训练样本另列优势、首个小批次的策略损失贡献和整轮更新前后的选择概率。
 
-打开随机先手挑战可与 [010](http://127.0.0.1:8821/?challenge=010) 或 [008](http://127.0.0.1:8821/?challenge=008) 对弈。页面首次载入时随机分配先手，布阵时可以调整。普通页面仍默认红方先手。点击挑战链接不会报名，只有本人在开局前主动勾选才会保存本局评估记录。重新布阵须重新勾选。
+打开随机先手挑战可与 [012](http://127.0.0.1:8821/?challenge=012)、[010](http://127.0.0.1:8821/?challenge=010) 或 [008](http://127.0.0.1:8821/?challenge=008) 对弈。页面首次载入时随机分配先手，布阵时可以调整。普通页面仍默认红方先手。点击挑战链接不会报名，只有本人在开局前主动勾选才会保存本局评估记录。重新布阵须重新勾选。
 
 页面仍可选 009、008、007、006、005、004、001 和规则 AI。下方两条训练命令可选，分别生成 004 和 003。复盘样例只需复制棋谱。缺少原模型时仍可看实战走法，原策略概率显示为横线。
 
@@ -110,7 +110,7 @@ python -m junqi.human --model TACTIC-007
 python -m junqi.search.position --base junqi/web/search.pt --games experiments/005-data/games.jsonl --out experiments/006-spatial
 python -m junqi.duel --agent-a junqi/web/guarded.pt --agent-b junqi/web/search.pt --games 512 --seed 106001 --split test --red screen --black screen --out experiments/006-test-screen
 python -m junqi.audit_tactics --deep experiments/006-test-screen
-python -m junqi.human --model TACTIC-010
+python -m junqi.human --model TACTIC-012
 ```
 
 对战命令默认使用随附权重。用新训练结果时将 `--agent-a` 改为 `experiments/006-spatial/actor.pt`。双方阵型同为 `random` 时测 512 局，`advanced`、`fortress` 各 256 局。复盘页可打开[司令撞已知雷](http://127.0.0.1:8821/?log=TACTIC-005-cases&game=2&step=50&side=0)和[稳夺旗的机会](http://127.0.0.1:8821/?log=TACTIC-005-cases&game=3&step=44&side=0)，比较 005 实战着与 006 的选择。
