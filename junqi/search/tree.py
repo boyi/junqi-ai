@@ -9,7 +9,8 @@ import torch
 from junqi._engine import Game
 from junqi.envs.game import Memory, private_setup, rotate, view
 from junqi.models.policy import encode
-from junqi.search.evidence import Evidence
+from junqi.search.endgame import endgame_prior
+from junqi.search.evidence import Evidence, ORIGINS
 from junqi.search.guard import Guard
 from junqi.search.networks import Ranks, Value
 from junqi.search.sampling import Sampler, opening
@@ -93,7 +94,8 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
-        self.clearance = payload["kind"] == "clearance"
+        self.endgame = payload["kind"] == "endgame"
+        self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
         self.guarded = self.defended or payload["kind"] == "guarded"
         self.ranks = Ranks()
@@ -135,6 +137,10 @@ class Search:
             prior = guard.adjust(
                 v, prior, evidence, pred, defend=self.defended, clearance=self.clearance
             )
+            if self.endgame:
+                rows = dict(zip(ORIGINS, pred, strict=True))
+                by_cell = {x: rows[t] for x, t in evidence.at.items()}
+                prior = endgame_prior(v, guard, prior, by_cell)
         weights = dict(zip(v.actions, prior, strict=True))
         peak = max(prior)
         choices = sorted(

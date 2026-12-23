@@ -9,6 +9,7 @@ from junqi._engine import moves
 from junqi.agents.baselines import threats
 from junqi.envs.game import CAMPS, Memory, private_setup, replay, rotate
 from junqi.models.belief import possibilities
+from junqi.search.endgame import terminal_moves
 from junqi.search.evidence import Evidence
 from junqi.search.guard import Guard
 from junqi.training.storage import records
@@ -61,11 +62,16 @@ def inspect(v, action):
 def inspect_deep(v, action):
     """Check supported identities and the replies available before moving."""
     guard = Guard(v, Evidence(v.history))
+    wins, losses, _ = terminal_moves(v, guard)
     counts = Counter()
     if guard.wins:
         counts["certain_flag"] += 1
         if action not in guard.wins:
             counts["missed_certain_flag"] += 1
+    elif wins:
+        counts["certain_terminal_win"] += 1
+        if action not in wins:
+            counts["missed_terminal_win"] += 1
     elif len(guard.danger) == 1 and guard.saves:
         counts["certain_defence"] += 1
         if action not in guard.saves:
@@ -74,6 +80,8 @@ def inspect_deep(v, action):
         counts["forced_flag_next"] += 1
         if action not in guard.mates:
             counts["missed_forced_flag_next"] += 1
+    if action in losses and not (guard.danger or guard.forced) and guard.allowed - losses:
+        counts["avoidable_last_loss"] += 1
     for label, candidates in (
         ("losing_attack", guard.losses),
         ("quiet_hanging_piece", guard.hangs),
