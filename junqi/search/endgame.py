@@ -37,19 +37,39 @@ def branch(v, guard, action, outcome, last):
         # If even the least mobile army can move, we will be blocked. If
         # it cannot, a trade might still win, so don't rule it out.
         return "loss" if moves(certain, 1) else "risk"
-    occupied = {x for x, rank in enumerate(board) if rank}
     status = "live"
+    for x, takers in captures(board, j, guard, replies):
+        if takers == guard.known[x]:
+            return "loss"
+        status = "risk"
+    return status
+
+
+def captures(board, j, guard, replies):
+    occupied = {x for x, rank in enumerate(board) if rank}
     for x, y in replies:
         if y != j:
             continue
         ranks = guard.known[x]
         limit = 1 if turns(x, j, occupied) else 10
         takers = {r for r in ranks if r <= limit and combat(r, board[j]) != 2}
-        if takers == ranks:
-            return "loss"
         if takers:
-            status = "risk"
-    return status
+            yield x, takers
+
+
+def exposure(v, guard, action, prediction):
+    """Estimate a quiet move's risk without treating rank guesses as proof."""
+    i, j = action
+    if v.board[j] or j in BASES:
+        return 1.0
+    board = guard.possible.copy()
+    board[i], board[j] = 0, board[i]
+    risk = 0.0
+    for x, takers in captures(board, j, guard, moves(board, 1)):
+        row = prediction[x]
+        mass = sum(row[r - 1] for r in guard.known[x])
+        risk += sum(row[r - 1] for r in takers) / mass if mass else 1.0
+    return min(1.0, risk)
 
 
 def terminal_moves(v, guard):
@@ -71,7 +91,7 @@ def terminal_moves(v, guard):
     return wins, losses, risks
 
 
-def endgame_prior(v, guard, prior):
+def endgame_prior(v, guard, prior, prediction):
     wins, losses, risks = terminal_moves(v, guard)
     if guard.wins:
         return prior
@@ -90,9 +110,11 @@ def endgame_prior(v, guard, prior):
         return prior
     # An earlier repetition mask can suppress the only surviving move.
     active = any(p and a in keep for a, p in zip(v.actions, prior))
-    weights = [
-        (p if active else 1.0) * (0.04 if a in risks else 1.0) if a in keep else 0.0
-        for a, p in zip(v.actions, prior)
-    ]
+    weights = []
+    for a, p in zip(v.actions, prior):
+        weight = (p if active else 1.0) if a in keep else 0.0
+        if weight and a in risks:
+            weight *= 0.04 ** exposure(v, guard, a, prediction)
+        weights.append(weight)
     total = sum(weights)
     return [p / total for p in weights]

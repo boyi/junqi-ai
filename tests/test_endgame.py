@@ -140,7 +140,7 @@ def test_capture_reply_camp_repetition_mask_and_hq():
     assert (5, 10) in losses and (5, 11) not in losses | risks
     guard.allowed = {(5, 10), (5, 11)}
     prior = [float(a == (5, 10)) for a in v.actions]
-    assert endgame_prior(v, guard, prior)[v.actions.index((5, 11))] == 1
+    assert endgame_prior(v, guard, prior, {})[v.actions.index((5, 11))] == 1
     v, guard = puzzle({6: 5, 56: 12}, {1: {2}, 3: {12}, 25: {3}})
     assert (6, 1) in terminal_moves(v, guard)[1]
     v, guard = puzzle({6: 5, 56: 12}, {1: {12}, 3: {2}, 25: {3}})
@@ -152,12 +152,12 @@ def test_quiet_draw_beats_lost_defence_but_not_immediate_win():
     guard.danger = {51}
     guard.forced = {(50, 51)}
     prior = [float(a in guard.forced) for a in v.actions]
-    assert endgame_prior(replace(v, quiet=68), guard, prior) == prior
-    after = endgame_prior(v, guard, prior)
+    assert endgame_prior(replace(v, quiet=68), guard, prior, {}) == prior
+    after = endgame_prior(v, guard, prior, {})
     assert sum(after) == pytest.approx(1) and not after[v.actions.index((50, 51))]
     v, guard = puzzle({50: 2, 56: 12}, {1: {12}, 51: {2}}, quiet=69)
     prior = [float(a == (50, 46)) for a in v.actions]
-    assert endgame_prior(v, guard, prior)[v.actions.index((50, 51))] == 1
+    assert endgame_prior(v, guard, prior, {})[v.actions.index((50, 51))] == 1
 
 
 def test_engineer_detour_is_only_a_possible_counterattack():
@@ -180,3 +180,17 @@ def test_blocking_last_exit_with_a_camp_wins_before_draw():
     game.step(action)
     assert game.result() == (0, "blocked")
     assert action in terminal_moves(v, guard)[0]
+
+
+def test_low_probability_reply_does_not_cancel_a_flag_race():
+    # A mine cannot move, a bomb or division can trade with the last division.
+    v, guard = puzzle({50: 7, 56: 12}, {0: {7, 10, 11}, 1: {12}, 48: {6}})
+    fast, slow = (50, 5), (50, 10)
+    prior = [{fast: 0.8, slow: 0.2}.get(a, 0) for a in v.actions]
+    assert fast in terminal_moves(v, guard)[2]
+    for risk in (0.02, 0.98):
+        row = [0.0] * 12
+        row[6], row[9], row[10] = risk / 2, risk / 2, 1 - risk
+        after = endgame_prior(v, guard, prior, {0: row})
+        assert v.actions[after.index(max(after))] == (fast if risk < 0.5 else slow)
+        assert after[v.actions.index(fast)] > 0
