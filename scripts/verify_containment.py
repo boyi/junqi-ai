@@ -13,10 +13,11 @@ from junqi._engine import raids
 from junqi.agents.inference import probabilities
 from junqi.duel import paired_ci
 from junqi.envs.game import deal, replay, rotate
-from junqi.models.policy import load_actor
+from junqi.models.policy import encode, load_actor
+from junqi.search.defences import evaluate, options
 from junqi.search.containment import mobility_bounds
 from junqi.search.endgame import mobile
-from junqi.search.evidence import Evidence
+from junqi.search.evidence import ORIGINS, Evidence
 from junqi.search.guard import Guard
 from junqi.search.paired import features, shortlist
 from junqi.training.branches import decision
@@ -87,6 +88,27 @@ def paired_decision(candidate, base, v, moves, *, require_accept=True):
     return result
 
 
+@torch.no_grad()
+def defence_decision(candidate, base, v):
+    """Rebuild the full allowed set, including actions with zero visits in 019."""
+    weights = probabilities(base, v)
+    original = v.actions[weights.index(max(weights))]
+    e = Evidence(v.history)
+    g = Guard(v, e)
+    rows = base.search.distribution(e, v.history).tolist()
+    by_token = dict(zip(ORIGINS, rows, strict=True))
+    breaches = set()
+    g.exposure(v, {i: by_token[t] for i, t in e.at.items()}, breaches=breaches)
+    prior = base(encode([v], informed=True)).softmax(1)[0].tolist()
+    info = evaluate(
+        candidate.search.defences, base.search.value, v, prior, original, e, rows,
+        options(v, g, breaches),
+    )
+    if info:
+        info["weight"] = weights[v.actions.index(info["moves"][1])]
+    return info
+
+
 def divergence(a, b, candidate, base, switch="contain"):
     """Recreate both decisions from the same prefix before comparing to truth."""
     for k, (x, y) in enumerate(zip(a["events"], b["events"], strict=True)):
@@ -103,9 +125,17 @@ def divergence(a, b, candidate, base, switch="contain"):
         for actor, event in ((candidate, x), (base, y)):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
-        if switch in ("stratify", "paired", "confirm"):
+        if switch in ("stratify", "paired", "confirm", "defences", "combined"):
             moves = [rotate(ev[1:3], side) for ev in (y, x)]
-            if switch in ("paired", "confirm"):
+            if switch == "defences":
+                details = defence_decision(candidate, base, v)
+                if not details or not details["accept"] or details["moves"] != moves:
+                    raise ValueError("defence comparison did not reproduce the switch")
+            elif switch == "combined":
+                # Several components differ against 016. Only attribute a
+                # change to the new network in the direct 019 comparison.
+                details = dict(moves=moves)
+            elif switch in ("paired", "confirm"):
                 details = paired_decision(candidate, base, v, moves)
             else:
                 report = estimate(candidate.search, v)
@@ -180,14 +210,18 @@ def load_pair(candidate, base, switch="contain"):
     """Ensure the weights and every other search setting are frozen."""
     new = torch.load(candidate, map_location="cpu", weights_only=True)
     old = torch.load(base, map_location="cpu", weights_only=True)
-    if switch in ("paired", "confirm"):
-        if switch == "confirm" and new.pop("confirm", None) is not True:
+    if switch in ("defences", "combined"):
+        if "defences" not in new or "defences" in old:
+            raise ValueError("expected a defence candidate and an unmodified control")
+        new.pop("defences")
+    if switch in ("paired", "confirm", "combined"):
+        if switch in ("confirm", "combined") and new.pop("confirm", None) is not True:
             raise ValueError("expected independent confirmation")
         if "paired" not in new or "paired" in old:
             raise ValueError("expected a paired candidate and a control with paired value off")
         for field in ("paired", "paired_margin", "paired_epoch"):
             new.pop(field, None)
-    else:
+    elif switch != "defences":
         name = {"contain": "containment", "stratify": "stratification"}[switch]
         if new.pop(switch, None) is not True or old.pop(switch, False):
             raise ValueError(f"expected a {name} candidate and a control with {name} off")
@@ -210,7 +244,8 @@ if __name__ == "__main__":
     parser.add_argument("--run", action="append", nargs="+", type=Path, required=True)
     parser.add_argument("--against-rule", action="store_true")
     parser.add_argument(
-        "--switch", choices=("contain", "stratify", "paired", "confirm"), default="contain",
+        "--switch", choices=("contain", "stratify", "paired", "confirm", "defences", "combined"),
+        default="contain",
     )
     parser.add_argument("--seed", type=int, required=True)
     args = parser.parse_args()
