@@ -9,12 +9,16 @@ from statistics import mean
 
 import torch
 
+from junqi._engine import raids
+from junqi.agents.inference import probabilities
 from junqi.duel import paired_ci
 from junqi.envs.game import deal, replay, rotate
 from junqi.models.policy import load_actor
 from junqi.search.containment import mobility_bounds
 from junqi.search.endgame import mobile
 from junqi.search.evidence import Evidence
+from junqi.search.guard import Guard
+from junqi.search.paired import features, shortlist
 from junqi.training.branches import decision
 from junqi.training.storage import records
 from scripts.check_draws import choose
@@ -57,6 +61,24 @@ def read_run(folder, opponent):
     return games, config["code"]
 
 
+@torch.no_grad()
+def paired_decision(candidate, base, v, moves):
+    """Recover the ordered 016 shortlist and verify the required score gap."""
+    e = Evidence(v.history)
+    choices = shortlist(v, probabilities(base, v), Guard(v, e))
+    if not choices or [m for m, _ in choices] != moves:
+        raise ValueError("not the 016 shortlist")
+    rows = base.search.distribution(e, v.history).tolist()
+    x = features(base, v, e, rows, choices)
+    scores = candidate.search.paired(x)
+    if not scores[1] - scores[0] > candidate.search.margin:
+        raise ValueError("paired margin not reached")
+    return dict(
+        worlds=len(x), moves=moves, scores=scores.tolist(),
+        threats=x[..., 1].mean(0).tolist(), short=x[..., -2].mean(0).tolist(),
+    )
+
+
 def divergence(a, b, candidate, base, switch="contain"):
     """Recreate both decisions from the same prefix before comparing to truth."""
     for k, (x, y) in enumerate(zip(a["events"], b["events"], strict=True)):
@@ -73,23 +95,25 @@ def divergence(a, b, candidate, base, switch="contain"):
         for actor, event in ((candidate, x), (base, y)):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
-        if switch == "stratify":
-            from junqi._engine import raids
-
-            report = estimate(candidate.search, v)
-            if report is None:
-                raise ValueError("no stratified decision at divergence")
-            _, predictions, budget = report
+        if switch in ("stratify", "paired"):
             moves = [rotate(ev[1:3], side) for ev in (y, x)]
-            risks = {key: [scores[m] for m in moves] for key, scores in predictions.items()}
+            if switch == "paired":
+                details = paired_decision(candidate, base, v, moves)
+            else:
+                report = estimate(candidate.search, v)
+                if report is None:
+                    raise ValueError("no stratified decision at divergence")
+                _, predictions, budget = report
+                risks = {key: [scores[m] for m in moves] for key, scores in predictions.items()}
+                details = dict(worlds=budget, moves=moves, risks=risks)
             # Compare the predictions with the actual raid only after both
             # policies and the calibration control have been run.
             board = replay(a, k).get_global_state()[0]
             if side:
                 board = [-r for r in board[::-1]]
             return dict(
-                game=a["game"], ply=k + 1, quiet=v.quiet, worlds=budget,
-                moves=moves, risks=risks, actual=raids(board, v.quiet, moves),
+                game=a["game"], ply=k + 1, quiet=v.quiet,
+                actual=raids(board, v.quiet, moves), **details,
             )
         lo, hi = mobility_bounds(Evidence(v.history))
         actual = mobile(replay(a, k).get_global_state()[0], 1 - side)
@@ -148,9 +172,15 @@ def load_pair(candidate, base, switch="contain"):
     """Ensure the weights and every other search setting are frozen."""
     new = torch.load(candidate, map_location="cpu", weights_only=True)
     old = torch.load(base, map_location="cpu", weights_only=True)
-    name = {"contain": "containment", "stratify": "stratification"}[switch]
-    if new.pop(switch, None) is not True or old.pop(switch, False):
-        raise ValueError(f"expected a {name} candidate and a control with {name} off")
+    if switch == "paired":
+        if "paired" not in new or "paired" in old:
+            raise ValueError("expected a paired candidate and a control with paired value off")
+        for field in ("paired", "paired_margin", "paired_epoch"):
+            new.pop(field, None)
+    else:
+        name = {"contain": "containment", "stratify": "stratification"}[switch]
+        if new.pop(switch, None) is not True or old.pop(switch, False):
+            raise ValueError(f"expected a {name} candidate and a control with {name} off")
     if old.get("kind") != "endgame":
         raise ValueError("expected an endgame search policy")
     if new.keys() != old.keys():
@@ -169,7 +199,7 @@ if __name__ == "__main__":
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--run", action="append", nargs="+", type=Path, required=True)
     parser.add_argument("--against-rule", action="store_true")
-    parser.add_argument("--switch", choices=("contain", "stratify"), default="contain")
+    parser.add_argument("--switch", choices=("contain", "stratify", "paired"), default="contain")
     parser.add_argument("--seed", type=int, required=True)
     args = parser.parse_args()
     torch.set_num_threads(1)
