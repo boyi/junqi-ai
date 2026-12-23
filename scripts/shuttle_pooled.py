@@ -29,7 +29,7 @@ def setups(actor, v, count):
         yield board
 
 
-def audit(actor, opponent, record, ply, *, count=0, alternative=None):
+def audit(actor, opponent, record, ply, *, count=0, alternative=None, all_legal=False):
     side = record["players"].index("a")
     if not 1 <= ply <= len(record["events"]) or record["events"][ply - 1][0] != side:
         raise ValueError("expected a challenger decision")
@@ -37,7 +37,7 @@ def audit(actor, opponent, record, ply, *, count=0, alternative=None):
     move = choose(actor, v)
     if move != rotate(record["events"][ply - 1][1:3], side) or not inspect(v, move)["five_shuttle_moves"]:
         raise ValueError("did not reproduce a shuttle alert")
-    allowed = Guard(v, Evidence(v.history)).allowed
+    allowed = set(v.actions) if all_legal else Guard(v, Evidence(v.history)).allowed
     if move not in allowed or count < 0:
         raise ValueError("invalid choice or sample size")
     if alternative is not None:
@@ -70,13 +70,16 @@ if __name__ == "__main__":
     p.add_argument("--game", type=int, required=True)
     p.add_argument("--ply", type=int, required=True)
     p.add_argument("--count", type=int, default=0, help="zero for the recorded board")
+    p.add_argument("--switch", choices=("pooled", "attack", "blockade"), default="pooled")
+    p.add_argument("--all-legal", action="store_true", help="also try the moves excluded by Guard")
     p.add_argument("--alternative", type=int, nargs=2, metavar=("FROM", "TO"))
     args = p.parse_args()
     torch.set_num_threads(1)
-    new, old = load_pair(args.candidate, args.base, "pooled")
+    new, old = load_pair(args.candidate, args.base, args.switch)
     games = read_run(args.run, "b")[0]
     if not 1 <= args.game <= len(games):
         p.error("game out of range")
     alt = tuple(args.alternative) if args.alternative else None
-    for row in audit(new, old, games[args.game - 1], args.ply, count=args.count, alternative=alt):
+    for row in audit(new, old, games[args.game - 1], args.ply, count=args.count,
+                     alternative=alt, all_legal=args.all_legal):
         print(json.dumps(row), flush=True)

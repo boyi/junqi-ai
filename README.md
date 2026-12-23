@@ -26,6 +26,8 @@
 
 [022](docs/TACTIC-022.md) 在一批假想布阵中平衡暗子身份。[023](docs/TACTIC-023.md) 消除了这批布阵的排列顺序对防守估值的影响。1,024 局换边未显示棋力提升。复盘还比较了同一着棋由不同策略接手续弈时，训练标签会怎样变化。两版均为离线实验。
 
+[024 和 024b](docs/TACTIC-024.md) 在相同公开棋谱下寻找一套能连续执行的攻旗或围堵方案。两轮离线换边测试都只有少量对局改变胜负，尚未确认优势。文档包含排长牺牲开路、漏看远端围堵和高估进攻的复盘。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
