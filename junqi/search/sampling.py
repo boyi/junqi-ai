@@ -63,7 +63,7 @@ def match(prefs, order):
     return {t: r for r, slots in enumerate(occupants) for t in slots}
 
 
-def supported(evidence):
+def token_support(evidence):
     """Keep exactly the token/rank edges belonging to at least one matching.
 
     With one full assignment fixed, an alternative rank can be used iff
@@ -80,9 +80,14 @@ def supported(evidence):
             if r in targets:
                 targets.update(reach[r])
     return {
-        cell: frozenset(r for r in options[t] if assignment[t] in reach[r])
-        for cell, t in evidence.at.items()
+        t: frozenset(r for r in options[t] if assignment[t] in reach[r])
+        for t in ORIGINS
     }
+
+
+def supported(evidence):
+    ranks = token_support(evidence)
+    return {cell: ranks[t] for cell, t in evidence.at.items()}
 
 
 def opening(v):

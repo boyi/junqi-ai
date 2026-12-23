@@ -1,3 +1,5 @@
+#[cfg(any(feature = "python", test))]
+mod balance;
 mod board;
 #[cfg(any(feature = "python", test))]
 mod raid;

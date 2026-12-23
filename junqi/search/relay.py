@@ -17,7 +17,7 @@ def safer(solo, extra, i, j):
 
 
 @torch.no_grad()
-def propose(model, value, v, prior, original, e, rows, moves, boards):
+def propose(model, value, v, prior, original, e, rows, moves, boards, draw=sample):
     """Compare to the final 020 move, then verify on fresh common draws."""
     if len(moves) < 2 or original not in moves:
         return
@@ -39,7 +39,7 @@ def propose(model, value, v, prior, original, e, rows, moves, boards):
     j = max(candidates, key=lambda k: (round(adjusted[k], 6), moves[k]))
     gain = adjusted[j] - adjusted[i]
     actions = [original, moves[j]]
-    fresh = list(sample(v, e, rows, tag="relay-check", count=32))
+    fresh = list(draw(v, e, rows, tag="relay-check", count=32))
     check_solo, check_extra = exposure(v, fresh, actions)
     return dict(
         moves=actions, solo=[solo[i], solo[j]], extra=[extra[i], extra[j]],
