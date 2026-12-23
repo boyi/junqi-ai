@@ -3,7 +3,7 @@
 import torch
 
 from junqi._engine import raids, relays
-from junqi.search.defences import danger, features, sample
+from junqi.search.defences import danger, features, predict, sample
 
 
 def exposure(v, boards, moves):
@@ -17,7 +17,7 @@ def safer(solo, extra, i, j):
 
 
 @torch.no_grad()
-def propose(model, value, v, prior, original, e, rows, moves, boards, draw=sample):
+def propose(model, value, v, prior, original, e, rows, moves, boards, draw=sample, pooled=False):
     """Compare to the final 020 move, then verify on fresh common draws."""
     if len(moves) < 2 or original not in moves:
         return
@@ -33,8 +33,8 @@ def propose(model, value, v, prior, original, e, rows, moves, boards, draw=sampl
         return
     # Keep the trained feature distribution. Discount only the additional
     # exposure. This is a ranking heuristic, not a calibrated win probability.
-    x = features(value, v, moves, prior, boards, solo)
-    scores = model(x)[:, 0].tolist()
+    x = features(value, v, moves, prior, boards, solo, pooled=pooled)
+    scores = predict(model, x)[:, 0].tolist()
     adjusted = [s * (1 - n / len(boards)) for s, n in zip(scores, extra, strict=True)]
     j = max(candidates, key=lambda k: (round(adjusted[k], 6), moves[k]))
     gain = adjusted[j] - adjusted[i]
