@@ -5,10 +5,24 @@ import pytest
 import torch
 
 from junqi.human import engine_version, fingerprint, summarize
-from junqi.web.service import BUNDLED, Service
+from junqi.web.service import BUNDLED, OPTIONAL, Service
 
 
-@pytest.mark.parametrize("model", ["TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012"])
+def test_replay_cannot_install_or_override_challenge(tmp_path):
+    for name in OPTIONAL:
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "replay.jsonl").write_text('{"events": []}\n')
+        (folder / "actor.pt").touch()
+        service = Service(tmp_path)
+        assert name in service.catalog()["logs"]
+        assert service.files.get(name) == BUNDLED.get(name)
+
+
+@pytest.mark.parametrize("model", [
+    "TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012",
+    *(name for name in OPTIONAL if name in BUNDLED),
+])
 def test_voluntary_storage_private_idempotent_and_separate(tmp_path, monkeypatch, model):
     torch.set_num_threads(1)
     folder = tmp_path / "private"

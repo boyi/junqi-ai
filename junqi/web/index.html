@@ -640,7 +640,7 @@
       }
       shownEvents = events;
     }
-    const challenges = ["TACTIC-012", "TACTIC-010", "TACTIC-008"];
+    const challenges = ["TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008"];
     let challenge = null;
     function render(s) {
       state = s;
@@ -1021,7 +1021,7 @@
       .then((data) => {
         names = data.pieces;
         for (let m of data.models) $("model").add(new Option(m === "rule" ? "规则 AI" : m, m));
-        const preferred = ["TACTIC-012", "TACTIC-010", "TACTIC-008", "TACTIC-009", "TACTIC-007", "TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
+        const preferred = [...challenges, "TACTIC-009", "TACTIC-007", "TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>
           data.models.includes(id)
         );
         if (preferred) $("model").value = preferred;
