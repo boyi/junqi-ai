@@ -80,7 +80,7 @@ if __name__ == "__main__":
     p.add_argument("--candidate", type=Path, required=True)
     p.add_argument("--base", type=Path, required=True)
     p.add_argument("--summary", type=Path, required=True, help="verified paired comparison")
-    p.add_argument("--switch", choices=["defences", "relay"], default="defences")
+    p.add_argument("--switch", choices=["defences", "relay", "balanced"], default="defences")
     p.add_argument("--seed", type=int, default=371600)
     args = p.parse_args()
     torch.set_num_threads(1)
