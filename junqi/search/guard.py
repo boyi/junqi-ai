@@ -29,9 +29,8 @@ def prefer(actions, subset):
 def invasion(board, flag, known, prediction, occupied, quiet):
     """Find attackers that can enter an undefended flag approach and survive.
 
-    Return the largest estimated chance of such a breach and whether the
-    attacker succeeds for every compatible identity. This is a local warning,
-    not a mate proof (e.g. there could be a counterattack at the other HQ).
+    Reserve 1 for a breach by a single attacker with every supported rank.
+    Without predictions only report these rank-independent threats.
     """
     danger = entrances(flag)
     peak = 0.0
@@ -52,7 +51,7 @@ def invasion(board, flag, known, prediction, occupied, quiet):
                 attack = {r for r in attack if combat(board[i], r) == 2}
         if attack == possible:
             return 1.0
-        if attack:
+        if attack and prediction is not None:
             row = prediction[x]
             peak = max(peak, min(0.99, sum(row[r - 1] for r in attack)))
     return peak
@@ -128,13 +127,13 @@ class Guard:
         allowed = prefer(allowed, legal - self.waste)
         self.allowed = allowed
 
-    def exposure(self, v, prediction):
-        """Worst breach after a quiet move, expected risk after a fight."""
+    def exposure(self, v, prediction, *, breaches=None):
+        """Return estimated risks, optionally recording unavoidable breaches."""
+        risks = {}
         if self.forced or 12 not in v.board:
-            return {}
+            return risks
         flag = v.board.index(12)
         occupied = {i for i, r in enumerate(v.board) if r}
-        risks = {}
         for i, j in self.allowed:
             if not v.board[j] and v.quiet == 69:
                 continue
@@ -143,10 +142,13 @@ class Guard:
                 branches = {}
                 for r in self.known[j]:
                     result = combat(v.board[i], r)
-                    branches[result] = branches.get(result, 0.0) + prediction[j][r - 1]
+                    chance = prediction[j][r - 1] if prediction is not None else 0.0
+                    branches[result] = branches.get(result, 0.0) + chance
             risk = 0.0
+            certain = True
             for outcome, chance in branches.items():
                 if outcome == 4:
+                    certain = False
                     continue
                 b = self.possible.copy()
                 b[i] = 0
@@ -155,14 +157,20 @@ class Guard:
                 cells = occupied - {i, j}
                 if b[j]:
                     cells.add(j)
-                risk += chance * invasion(
+                score = invasion(
                     b, flag, self.known, prediction, cells, 0 if outcome else v.quiet + 1
                 )
+                # Check every compatible outcome, even with zero model mass.
+                certain &= score == 1.0
+                risk += chance * score
             risks[i, j] = risk
+            if certain and breaches is not None:
+                breaches.add((i, j))
         return risks
 
     def adjust(
-        self, v, prior, evidence, prediction, *, defend=False, clearance=False, flag_route=False
+        self, v, prior, evidence, prediction, *, defend=False, clearance=False, flag_route=False,
+        risks=None,
     ):
         # The old mask can force a now disproved defence. Fall back only
         # within the narrowed legal set when no old probability remains.
@@ -170,7 +178,8 @@ class Guard:
         allowed = prefer(self.allowed, live)
         probs = dict(zip(ORIGINS, prediction, strict=True))
         by_cell = {cell: probs[t] for cell, t in evidence.at.items()}
-        risks = self.exposure(v, by_cell)
+        if risks is None:
+            risks = self.exposure(v, by_cell)
         board = v.board
         weights = []
         for (i, j), p in zip(v.actions, prior):

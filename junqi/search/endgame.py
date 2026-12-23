@@ -91,7 +91,7 @@ def terminal_moves(v, guard):
     return wins, losses, risks
 
 
-def endgame_prior(v, guard, prior, prediction):
+def endgame_prior(v, guard, prior, prediction, *, breaches=None):
     wins, losses, risks = terminal_moves(v, guard)
     if guard.wins:
         return prior
@@ -102,8 +102,10 @@ def endgame_prior(v, guard, prior, prediction):
         if v.quiet != 69 or not guard.danger or not guard.forced or not guard.forced <= losses:
             return prior
         keep = {a for a in v.actions if not v.board[a[1]]}
-    elif losses or risks:
+    elif losses or risks or breaches:
         keep = guard.allowed - losses
+        if breaches:
+            keep = keep - breaches or keep
     else:
         return prior
     if not keep:

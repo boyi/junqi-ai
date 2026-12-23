@@ -165,22 +165,28 @@ def networks(kind):
 
 
 def load_actor(path, device="cpu"):
-    # Strategy manifests share the 006 tensors. Load the bytes we checked.
+    # Strategy manifests pin the tensors they reuse. Load the bytes we checked.
     if isinstance(path, (str, Path)) and Path(path).suffix == ".json":
         manifest = Path(path)
         spec = json.loads(manifest.read_text())
+        kind = spec.get("kind")
+        intercept = kind == "intercept"
+        base = "tactic010.pt" if intercept else "guarded.pt"
         if (
-            spec.get("kind") not in ("defended", "clearance", "endgame")
-            or spec.get("weights") != "guarded.pt"
+            kind not in ("defended", "clearance", "endgame", "intercept")
+            or spec.get("weights") != base
         ):
             raise ValueError("unsupported policy manifest")
         data = manifest.with_name(spec["weights"]).read_bytes()
         if sha256(data).hexdigest() != spec.get("sha256"):
-            raise ValueError("wrong base weights for defended policy")
+            raise ValueError("wrong base weights for policy")
         payload = torch.load(BytesIO(data), map_location=device, weights_only=True)
-        if payload["kind"] != "guarded":
-            raise ValueError("expected guarded policy")
-        payload["kind"] = spec["kind"]
+        if payload["kind"] != ("endgame" if intercept else "guarded"):
+            raise ValueError("unexpected base policy")
+        if intercept:
+            payload["intercept"] = True
+        else:
+            payload["kind"] = kind
     else:
         payload = torch.load(path, map_location=device, weights_only=True)
     search = payload["kind"] in ("search", "guarded", "defended", "clearance", "endgame")
