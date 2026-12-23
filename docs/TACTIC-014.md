@@ -28,3 +28,5 @@ python -m scripts.score_tracks "$d"/main/*/replay.jsonl --models junqi/web/cover
 | 012 红方固定 screen | 284000 | 384 | 56.38% | 52.47%–60.29% |
 
 `control.pt` 去掉新增轨迹，`history.pt` 保留轨迹，`defended.pt` 另启用防守。主测试赛后用真值发现另有选择的突破从 328 次降至 100 次，军官撞雷从 169 次增至 232 次。不能外推真人胜率。
+
+[015 实验](TACTIC-015.md)从这些撞雷局面出发，比较根据交战结果估计终局得分和直接降低损兵风险的效果。
