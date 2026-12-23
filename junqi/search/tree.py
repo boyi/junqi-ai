@@ -94,6 +94,14 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
+        self.returns = None
+        self.exchange_odds = payload.get("exchange_odds", False)
+        if "returns" in payload:
+            from junqi.search.returns import ReturnNet
+
+            self.returns = ReturnNet()
+            self.returns.load_state_dict(payload["returns"])
+            self.returns.eval()
         self.tracks = None
         if "tracks" in payload:
             from junqi.search.tracks import Tracks
@@ -216,6 +224,10 @@ class Search:
                 self.value, v, evidence, guesses, weights,
                 defend=self.raid and self.guarded and not guard.forced and not guard.danger,
             )
+            if self.guarded and (self.returns is not None or self.exchange_odds):
+                from junqi.search.returns import adjust
+
+                adjust(ranked, self.returns, self.exchange_odds, v, by_cell, guard, risks)
             choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
             weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}
         own = opening(v)
