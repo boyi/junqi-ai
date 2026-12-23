@@ -94,6 +94,14 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
+        self.tracks = None
+        if "tracks" in payload:
+            from junqi.search.tracks import Tracks
+
+            self.tracks = Tracks()
+            self.tracks.load_state_dict(payload["tracks"])
+            self.tracks.eval()
+            self.use_trace = payload["use_trace"]
         self.joint = None
         if "joint" in payload:
             weights = torch.tensor(payload["joint"], dtype=torch.float32)
@@ -101,6 +109,7 @@ class Search:
                 raise ValueError("invalid flag and mine coefficients")
             self.joint = weights
         self.coverage = payload.get("coverage", False)
+        self.raid = payload.get("raid", False)
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -143,12 +152,22 @@ class Search:
                 node.total[move] += value
 
     @torch.no_grad()
+    def distribution(self, evidence, history):
+        tokens = torch.tensor([evidence.features()])
+        logits = self.ranks(tokens)
+        if self.tracks is not None:
+            from junqi.search.tracks import infer
+
+            logits = infer(self.tracks, tokens, logits, history if self.use_trace else None)
+        return logits[0].softmax(-1)
+
+    @torch.no_grad()
     def refine(self, actor, v, prior):
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
             return prior
         evidence = Evidence(v.history)
-        raw = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1)
+        raw = self.distribution(evidence, v.history)
         joint = None
         if self.joint is not None:
             from junqi.search.joint import Joint
@@ -193,7 +212,10 @@ class Search:
         if self.coverage:
             from junqi.search.coverage import screen
 
-            ranked = screen(self.value, v, evidence, guesses, weights)
+            ranked = screen(
+                self.value, v, evidence, guesses, weights,
+                defend=self.raid and self.guarded and not guard.forced and not guard.danger,
+            )
             choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
             weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}
         own = opening(v)

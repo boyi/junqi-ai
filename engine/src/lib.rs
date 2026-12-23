@@ -1,4 +1,6 @@
 mod board;
+#[cfg(any(feature = "python", test))]
+mod raid;
 use board::*;
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use rayon::prelude::*;
