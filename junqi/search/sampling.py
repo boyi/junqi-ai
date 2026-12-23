@@ -21,13 +21,17 @@ class Sampler:
                 (r, max(row[r - 1], 1e-9)) for r in sorted(evidence.options[token])
             ]
 
-    def draw(self, rng):
+    def draw(self, rng, joint=None):
         # Exponential races give a weighted random preference order. Process
         # tight constraints first, randomizing ties to avoid a left/right bias.
         prefs = {
             t: [r for r, _ in sorted(opts, key=lambda x: -log(1 - rng.random()) / x[1])]
             for t, opts in self.choices.items()
         }
+        if joint is not None:
+            from junqi.search.joint import restrict
+
+            prefs = restrict(prefs, joint.draw(rng))
         order = sorted(ORIGINS, key=lambda i: (len(prefs[i]), rng.random()))
         return match(prefs, order)
 
