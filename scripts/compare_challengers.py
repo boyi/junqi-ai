@@ -17,8 +17,8 @@ def panel(points, seed):
                 score=mean(points), ci95=paired_ci(points, seed))
 
 
-def compare(candidate, base, opponent, runs, seed):
-    new, old = load_pair(candidate, base, "pooled")
+def compare(candidate, base, opponent, runs, seed, switch="pooled"):
+    new, old = load_pair(candidate, base, switch)
     points, reference, delta, changes = [], [], [], []
     boards, codes = set(), set()
     for new_dir, old_dir in runs:
@@ -49,7 +49,7 @@ def compare(candidate, base, opponent, runs, seed):
                 k = next(i for i, (u, v) in enumerate(zip(a["events"], b["events"])) if u != v)
                 if a["events"][k][0] != a["players"].index("a"):
                     raise ValueError("opponent diverged first")
-                row = divergence(a, b, new, old, "pooled")
+                row = divergence(a, b, new, old, switch)
                 changes.append(dict(row, folder=str(new_dir), delta=x - y))
     if len(codes) != 1:
         raise ValueError("expected one engine version")
@@ -66,7 +66,8 @@ if __name__ == "__main__":
         p.add_argument("--" + name, type=Path, required=True)
     p.add_argument("--run", type=Path, nargs=2, action="append", required=True)
     p.add_argument("--seed", type=int, default=402222)
+    p.add_argument("--switch", choices=("pooled", "forcing", "attack"), default="pooled")
     args = p.parse_args()
     torch.set_num_threads(1)
-    result = compare(args.candidate, args.base, args.opponent, args.run, args.seed)
+    result = compare(args.candidate, args.base, args.opponent, args.run, args.seed, args.switch)
     print(json.dumps(result, indent=2))

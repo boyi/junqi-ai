@@ -116,6 +116,18 @@ def defence_decision(candidate, base, v):
     return info
 
 
+def attack_decision(actor, v, original):
+    """Recompute the intervention without exposing either side's referee."""
+    from junqi.search.attack import intervention
+
+    e = Evidence(v.history)
+    guard = Guard(v, e)
+    breaches = set()
+    guard.exposure(v, None, breaches=breaches)
+    rows = actor.search.distribution(e, v.history).tolist()
+    return intervention(v, original, e, rows, guard, breaches, conditional=actor.search.conditional)
+
+
 def divergence(a, b, candidate, base, switch="contain"):
     """Recreate both decisions from the same prefix before comparing to truth."""
     for k, (x, y) in enumerate(zip(a["events"], b["events"], strict=True)):
@@ -132,9 +144,18 @@ def divergence(a, b, candidate, base, switch="contain"):
         for actor, event in ((candidate, x), (base, y)):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
-        if switch in ("stratify", "paired", "confirm", "defences", "relay", "balanced", "pooled", "combined"):
+        if switch in ("stratify", "paired", "confirm", "defences", "relay", "balanced", "pooled",
+                      "combined", "forcing", "attack"):
             moves = [rotate(ev[1:3], side) for ev in (y, x)]
-            if switch in ("defences", "relay"):
+            if switch in ("forcing", "attack"):
+                details = attack_decision(candidate, v, moves[0])
+                if not details or details["moves"] != moves:
+                    raise ValueError("attack search did not reproduce the switch")
+                left = len(a["events"]) - k
+                if details["depth"] and (left >= 2 * details["depth"] or a["result"][0] != side):
+                    raise ValueError("unfulfilled public proof")
+                details.update(left=left, won=a["result"][0] == side)
+            elif switch in ("defences", "relay"):
                 details = defence_decision(candidate, base, v)
                 if not details or not details["accept"] or details["moves"] != moves:
                     raise ValueError("defence comparison did not reproduce the switch")
@@ -155,7 +176,7 @@ def divergence(a, b, candidate, base, switch="contain"):
             board = replay(a, k).get_global_state()[0]
             if side:
                 board = [-r for r in board[::-1]]
-            if switch in ("relay", "balanced", "pooled"):
+            if switch in ("relay", "balanced", "pooled", "forcing", "attack"):
                 from junqi._engine import relays
 
                 details["actual_relay"] = relays(board, v.quiet, moves)
@@ -220,6 +241,10 @@ def load_pair(candidate, base, switch="contain"):
     """Ensure the weights and every other search setting are frozen."""
     new = torch.load(candidate, map_location="cpu", weights_only=True)
     old = torch.load(base, map_location="cpu", weights_only=True)
+    if switch == "attack":
+        if new.pop("conditional", None) is not True or old.pop("conditional", False):
+            raise ValueError("expected additional conditional search")
+        switch = "forcing"
     if switch in ("defences", "combined"):
         if "defences" not in new or "defences" in old:
             raise ValueError("expected a defence candidate and an unmodified control")
@@ -234,7 +259,7 @@ def load_pair(candidate, base, switch="contain"):
     elif switch != "defences":
         name = {
             "contain": "containment", "stratify": "stratification",
-            "relay": "relay", "balanced": "balanced", "pooled": "pooled",
+            "relay": "relay", "balanced": "balanced", "pooled": "pooled", "forcing": "forcing",
         }[switch]
         if new.pop(switch, None) is not True or old.pop(switch, False):
             raise ValueError(f"expected a {name} candidate and a control with {name} off")
@@ -257,7 +282,8 @@ if __name__ == "__main__":
     parser.add_argument("--run", action="append", nargs="+", type=Path, required=True)
     parser.add_argument("--against-rule", action="store_true")
     parser.add_argument(
-        "--switch", choices=("contain", "stratify", "paired", "confirm", "defences", "relay", "balanced", "pooled", "combined"),
+        "--switch", choices=("contain", "stratify", "paired", "confirm", "defences", "relay", "balanced",
+                             "pooled", "combined", "forcing", "attack"),
         default="contain",
     )
     parser.add_argument("--seed", type=int, required=True)
