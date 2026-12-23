@@ -5,7 +5,7 @@ from http.client import HTTPConnection
 import json
 
 
-def check(host, port):
+def check(host, port, expect=None):
     client = HTTPConnection(host, port, timeout=18)
 
     def request(method, path, body=None, origin=None):
@@ -31,10 +31,14 @@ def check(host, port):
     catalog = api("catalog")
     assert "TACTIC-001" in catalog["models"]
     defended = (
-        "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-009", "TACTIC-008", "TACTIC-007", "TACTIC-006",
+        "TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-009",
+        "TACTIC-008", "TACTIC-007", "TACTIC-006",
     )
     informed = (*defended, "TACTIC-005", "TACTIC-004")
     model = next(m for m in (*informed, "TACTIC-003", "TACTIC-001") if m in catalog["models"])
+    if expect:
+        assert model == expect, (model, expect)
+        assert f'"{model}"'.encode() in page, "challenge missing from the served page"
     for side in (0, 1):
         state = api("new", side=side, first=side, model=model)
         assert state["cells"].count(-13) == 25
@@ -68,4 +72,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
     parser.add_argument("port", type=int)
+    parser.add_argument("--expect", choices=("TACTIC-016", "TACTIC-014", "TACTIC-012"))
     check(**vars(parser.parse_args()))

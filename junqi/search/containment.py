@@ -75,6 +75,28 @@ def space(board, x, odds):
     return cost
 
 
+def screened(v, guard, x, actions):
+    """Check the chase even if our apparent counterattack cannot break through.
+
+    The fast enemy board makes defenders near the enemy flag unusually weak.
+    A second envelope gives those pieces their strongest supported non-flag
+    ranks. Only a proved flag may count as a way to win the race.
+    """
+    ranks = guard.known[x]
+    attackers = sorted({min(ranks), max(ranks - {10} or ranks)})
+    fortified = list(v.board)
+    for cell, possible in guard.known.items():
+        fortified[cell] = -max(possible - {12} or possible)
+    for board in (guard.possible.copy(), fortified):
+        for rank in attackers:
+            board[x] = -rank
+            danger = raids(board, v.quiet, actions)
+            actions = [a for a, unsafe in zip(actions, danger, strict=True) if not unsafe]
+            if not actions:
+                return []
+    return actions
+
+
 def reconsider(v, prior, evidence, guard, cells, risks):
     """Reduce escape space during stalemates, without changing forcing lines."""
     original = v.actions[prior.index(max(prior))]
@@ -100,20 +122,13 @@ def reconsider(v, prior, evidence, guard, cells, risks):
         (i, j) for i, j in guard.allowed
         if not v.board[j] and j not in BASES and not risks.get((i, j))
     )
-    if not actions:
-        return prior
-    board = guard.possible.copy()
-    # Stress-test the fast route and the strongest ordinary attacker. These
-    # mobility envelopes are pessimistic and need not be legal full armies.
-    for rank in sorted({min(ranks), max(ranks - {10} or ranks)}):
-        board[x] = -rank
-        danger = raids(board, v.quiet, actions)
-        actions = [a for a, unsafe in zip(actions, danger, strict=True) if not unsafe]
+    # These stress tests need not correspond to a complete legal formation.
+    actions = screened(v, guard, x, actions)
     if not actions:
         return prior
     weights = dict(zip(v.actions, prior, strict=True))
     recent = Counter((i, j) for away, i, j, *_ in v.history[-16:] if not away)
-    costs = {a: space(after(board, *a), x, odds) + recent[a] for a in actions}
+    costs = {a: space(after(guard.possible, *a), x, odds) + recent[a] for a in actions}
     best = min(actions, key=lambda a: (round(costs[a], 6), -weights[a]))
     if original in costs and costs[original] <= costs[best] + 0.1:
         return prior

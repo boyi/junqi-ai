@@ -64,8 +64,32 @@ def test_voluntary_storage_private_idempotent_and_separate(tmp_path, monkeypatch
     assert summary["completed"] == summary["unfinished"] == summary["ai_first"]["n"] == 1
     assert summary["audit"]["games"] == 1
     assert summary["lower95"] == 0
+    assert summary["both_initiatives"] == dict(browsers=0, ai_first=None, ai_second=None, score=None)
     assert summarize(folder, model, digest, "other")["started"] == 0
     assert summarize(folder, model, "other", engine_version())["started"] == 0
+
+
+def test_balanced_scores_use_completed_initiatives_and_equal_browser_weights(tmp_path, monkeypatch):
+    # Aggregate-only fixtures. Game replay is covered by the full match test.
+    monkeypatch.setattr("junqi.human.inspect_game", lambda *args, **kwargs: {})
+    outcomes = [
+        ("a", 0, 1), ("a", 0, 1), ("a", 1, 0),
+        ("b", 0, 2), ("b", 1, 0), ("b", 1, 1),
+        ("c", 1, 0), ("c", 0, None),
+    ]
+    for n, (browser, first, winner) in enumerate(outcomes):
+        rec = dict(
+            consent=1, participant=browser * 32, model="TACTIC-016", weights="hash", code="test",
+            first=first, side=1, players=["a", "human"],
+        )
+        if winner is not None:
+            rec["result"] = [winner, "quiet" if winner == 2 else "flag"]
+        (tmp_path / f"{n}.json").write_text(json.dumps(rec))
+    summary = summarize(tmp_path, "TACTIC-016", "hash", "test")
+    assert summary["browsers"] == 3 and summary["unfinished"] == 1
+    assert summary["conservative_browser_score"] == pytest.approx((1 / 3 + 0.5 + 0.5) / 3)
+    assert summary["both_initiatives"] == dict(browsers=2, ai_first=0.25, ai_second=0.75, score=0.5)
+    assert summarize(tmp_path, "TACTIC-014", "hash", "test")["browsers"] == 0
 
 
 def test_no_storage_does_not_break_game(tmp_path, monkeypatch):

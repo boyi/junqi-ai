@@ -83,6 +83,7 @@ def summarize(folder, model, digest, code):
     """Stratify by initiative. Give each anonymous browser equal weight."""
     counts, audit = Counter(), Counter()
     groups = defaultdict(list)
+    completed = defaultdict(lambda: ([], []))
     first, second = [], []
     for path in sorted(folder.glob("*.json")):
         rec = json.loads(path.read_text())
@@ -107,12 +108,16 @@ def summarize(folder, model, digest, code):
         score = 0.5 if winner == 2 else float(winner != side)
         counts["draw" if winner == 2 else "win" if score else "loss"] += 1
         groups[uid].append(score)
+        completed[uid][int(rec["first"] == side)].append(score)
         (second if rec["first"] == side else first).append(score)
 
     def mean(values):
         return sum(values) / len(values) if values else None
 
     scores = first + second
+    # Descriptive only. A player may choose whether to start the other game
+    # after seeing the first result. Keep incomplete starts in the main bound.
+    pairs = [(mean(a), mean(b)) for a, b in completed.values() if a and b]
     # Sensitivity analysis: count every incomplete start as a loss. Under
     # independent browser groups, Hoeffding gives a one-sided 95% lower bound.
     worst = [mean([x or 0 for x in group]) for group in groups.values()]
@@ -131,6 +136,12 @@ def summarize(folder, model, digest, code):
         score=mean(scores),
         ai_first=dict(n=len(first), score=mean(first)),
         ai_second=dict(n=len(second), score=mean(second)),
+        both_initiatives=dict(
+            browsers=len(pairs),
+            ai_first=mean([a for a, _ in pairs]),
+            ai_second=mean([b for _, b in pairs]),
+            score=mean([(a + b) / 2 for a, b in pairs]),
+        ),
         conservative_browser_score=mean(worst),
         lower95=low,
         audit=audit,
