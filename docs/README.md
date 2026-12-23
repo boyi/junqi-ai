@@ -9,7 +9,8 @@
 | 怎样判断残局还有多少机动子？ | [016 围堵](TACTIC-016.md)和[换边复核](TACTIC-016-VALIDATION.md) |
 | 扩大危险布阵的覆盖能否守住军旗？ | [017 短程强攻](TACTIC-017.md) |
 | 选着时估计的优势能否在新布阵上复现？ | [018 行动价值、网络结构与复盘](TACTIC-018.md) |
+| 哪些防守在比较前就被排除了？ | [019 独立复核与候选检查](TACTIC-019.md) |
 
 ## 相关研究
 
-[DeepNash](https://arxiv.org/abs/2206.15378) 在 Stratego 上用残差 U-Net 共享空间特征，分别输出策略与价值。[ReBeL](https://arxiv.org/abs/2007.13544) 用公共信息及双方私有状态的分布指导搜索。[Student of Games](https://arxiv.org/abs/2112.03178) 预测各信息状态的反事实价值和策略先验。018 只在己方观察下比较两个候选，尚未实现双方公共信念搜索。
+[DeepNash](https://arxiv.org/abs/2206.15378) 在 Stratego 上用残差 U-Net 共享空间特征，分别输出策略与价值。[ReBeL](https://arxiv.org/abs/2007.13544) 用公共信息及双方私有状态的分布指导搜索。[Student of Games](https://arxiv.org/abs/2112.03178) 预测各信息状态的反事实价值和策略先验。018 和 019 只在己方观察下比较两个候选，尚未实现双方公共信念搜索。
