@@ -4,7 +4,6 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
-import sys
 
 import torch
 
@@ -16,12 +15,7 @@ from junqi.search.guard import Guard
 from junqi.training.storage import records
 
 
-def audit(record, totals, *, opponent=None, report=None, relay=False):
-    search = raids
-    if relay:
-        from junqi._engine import relays
-
-        search = relays
+def audit(record, totals, *, opponent=None, report=None):
     replay(record)
     b, first = record["initial"], record["first"]
     game = Game(b, first)
@@ -35,33 +29,26 @@ def audit(record, totals, *, opponent=None, report=None, relay=False):
         if p:
             board = [-x for x in board[::-1]]
         action = rotate(event[1:3], p)
-        if search(board, clock, [action])[0]:
+        if raids(board, clock, [action])[0]:
             c["threatened"] += 1
             v = memories[p].decision()
             g = Guard(v, Evidence(v.history))
             wins, losses, _ = terminal_moves(v, g)
             if not (g.danger or g.forced or wins):
                 choices = sorted(g.allowed - losses)
-                if not all(search(board, clock, choices)):
+                if not all(raids(board, clock, choices)):
                     c["alternative"] += 1
-                    extra = relay and not raids(board, clock, [action])[0]
-                    fields = {}
-                    if extra:
-                        c["relay_only"] += 1
-                    if relay:
-                        fields = dict(
-                            relay_only=extra, left=len(record["events"]) - ply + 1,
-                            lost_flag=list(record["result"]) == [1 - p, "flag"],
-                        )
                     if opponent is not None:
                         # The counterfactual policy sees only the original masked
                         # observation. Inspect safety only after it commits.
                         other = opponent[label](v)
-                        if not search(board, clock, [other])[0]:
+                        if not raids(board, clock, [other])[0]:
                             c["other_avoids"] += 1
-                            fields["alternative"] = other
-                    if report is not None and (relay or "alternative" in fields):
-                        report(dict(game=record["game"], ply=ply, player=label, move=action, **fields))
+                            if report is not None:
+                                report(dict(
+                                    game=record["game"], ply=ply, player=label,
+                                    move=action, alternative=other,
+                                ))
         for m in memories:
             m.push(event)
         game.step(tuple(event[1:3]))
@@ -69,10 +56,6 @@ def audit(record, totals, *, opponent=None, report=None, relay=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--relay", action="store_true",
-        help="allow attacker changes and emit all exposures with an available escape",
-    )
     parser.add_argument(
         "--compare", type=Path, nargs=2, metavar=("A", "B"),
         help="also test the other policy at each exposed decision",
@@ -93,9 +76,7 @@ if __name__ == "__main__":
     for f in args.files:
         findings = []
         for r in records(f):
-            audit(r, totals, opponent=opponent, report=findings.append, relay=args.relay)
+            audit(r, totals, opponent=opponent, report=findings.append)
         for row in findings:
-            if args.relay:
-                row["folder"] = str(f.parent)
             print(json.dumps(dict(file=str(f), **row)))
-    print(totals, file=sys.stderr if args.relay else sys.stdout)
+    print(totals)
