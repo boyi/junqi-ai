@@ -144,6 +144,15 @@ class Search:
             self.paired = PairedValue()
             self.paired.load_state_dict(payload["paired"])
             self.paired.eval()
+        self.defences = None
+        if "defences" in payload:
+            from junqi.search.defences import DefenceNet
+
+            if not (self.confirm and payload.get("intercept")):
+                raise ValueError("defence comparison requires a confirmed 019 policy")
+            self.defences = DefenceNet()
+            self.defences.load_state_dict(payload["defences"])
+            self.defences.eval()
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -197,6 +206,7 @@ class Search:
 
     @torch.no_grad()
     def refine(self, actor, v, prior):
+        raw_prior = prior
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
             return prior
@@ -238,7 +248,13 @@ class Search:
         if self.paired is not None:
             from junqi.search.paired import rescore
 
-            return rescore(self.paired, self.margin, actor, v, result, evidence, pred, guard)
+            result = rescore(self.paired, self.margin, actor, v, result, evidence, pred, guard)
+        if self.defences is not None:
+            from junqi.search.defences import rescore as reconsider_defence
+
+            return reconsider_defence(
+                self.defences, self.value, v, raw_prior, result, evidence, pred, guard, breaches,
+            )
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
