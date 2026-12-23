@@ -20,8 +20,6 @@
 
 [017 守旗实验](docs/TACTIC-017.md)联合检查入侵军衔和敌旗位置，比较风险估计、换边得分与反例。独立测试未证实对 016 的优势，017 仅供离线复现。
 
-[018 行动价值实验](docs/TACTIC-018.md)让两个候选走法面对相同的假想布阵，学习终局分差。报告包含换边复核、独立重抽和网络结构对照。
-
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
