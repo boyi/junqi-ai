@@ -20,6 +20,8 @@
 
 [017 守旗实验](docs/TACTIC-017.md)联合检查入侵军衔和敌旗位置，比较风险估计、换边得分与反例。独立测试未证实对 016 的优势，017 仅供离线复现。
 
+可选的 [020 防守实验](docs/TACTIC-020.md)会重新考虑搜索中被筛掉的防守着。训练后复制 `experiments/020/fit/2002.pt` 到 `junqi/web/tactic020.pt`，重启后可从下拉框或[随机先手挑战 020](http://127.0.0.1:8821/?challenge=020) 进入。保留原首页默认对手。运行 `python -m junqi.human --model TACTIC-020` 单独统计自愿参加的对局。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
