@@ -52,7 +52,7 @@ def test_saturated_pair_suppresses_other_commanders():
     assert 8 not in known[27] and 9 not in known[27]
 
 
-@pytest.mark.parametrize("name", ["TACTIC-006", "TACTIC-007"])
+@pytest.mark.parametrize("name", ["TACTIC-006", "TACTIC-007", "TACTIC-008"])
 def test_five_old_mistakes_and_private_replay(name):
     torch.set_num_threads(1)
     old, new = load_actor(BUNDLED["TACTIC-005"]), load_actor(BUNDLED[name])

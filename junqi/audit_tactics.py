@@ -5,8 +5,9 @@ from collections import Counter
 import json
 from pathlib import Path
 
+from junqi._engine import moves
 from junqi.agents.baselines import threats
-from junqi.envs.game import Memory, private_setup, replay, rotate
+from junqi.envs.game import CAMPS, Memory, private_setup, replay, rotate
 from junqi.models.belief import possibilities
 from junqi.search.evidence import Evidence
 from junqi.search.guard import Guard
@@ -83,6 +84,28 @@ def inspect_deep(v, action):
     return counts
 
 
+def mine_losses(v, action, initial_target):
+    """Post-game only. A surviving mine has never left its original cell."""
+    i, j = action
+    rank = v.board[i]
+    if not (2 <= rank <= 9 and v.board[j] < 0 and not v.moved[j] and abs(initial_target) == 11):
+        return Counter()
+    counts = Counter(officer_hit_mine=1)
+    if rank < 7:
+        return counts
+    counts["senior_hit_mine"] += 1
+    if any(y == j and v.board[x] == 1 for x, y in v.actions):
+        counts["engineer_already_reaches"] += 1
+    elif any(x == i and y in CAMPS for x, y in v.actions):
+        # Camps are off the railway. Removing the blocker suffices to
+        # check access, independently of the policy's chosen destination.
+        board = list(v.board)
+        board[i] = 0
+        if any(y == j and board[x] == 1 for x, y in moves(board, 0)):
+            counts["could_clear_route"] += 1
+    return counts
+
+
 def inspect_game(rec, player="a", deep=False):
     replay(rec)
     side = rec["players"].index(player)
@@ -94,6 +117,8 @@ def inspect_game(rec, player="a", deep=False):
             total.update(inspect(v, action))
             if deep:
                 total.update(inspect_deep(v, action))
+                if event[3] == 2:
+                    total.update(mine_losses(v, action, rec["initial"][event[2]]))
                 # Descriptive only. A win or a counterattack may justify
                 # allowing an incursion. Never feed the reply to the policy.
                 if k + 1 < len(rec["events"]):
