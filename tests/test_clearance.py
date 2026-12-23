@@ -45,7 +45,7 @@ def position(mirror=False, side=0, extra=()):
     return reconstruct(setup, side, side, events), setup, events
 
 
-@pytest.mark.parametrize("model", ["TACTIC-008", "TACTIC-010"])
+@pytest.mark.parametrize("model", ["TACTIC-008", "TACTIC-010", "TACTIC-012"])
 @pytest.mark.parametrize("mirror", [False, True])
 def test_move_aside_then_clear_if_route_stays_open(mirror, model):
     torch.set_num_threads(1)
@@ -70,7 +70,7 @@ def test_move_aside_then_clear_if_route_stays_open(mirror, model):
     assert w.board[i] == 1 and j == target
 
 
-@pytest.mark.parametrize("model", ["TACTIC-008", "TACTIC-010"])
+@pytest.mark.parametrize("model", ["TACTIC-008", "TACTIC-010", "TACTIC-012"])
 def test_no_hidden_identity_or_future_result_in_decision(model):
     torch.set_num_threads(1)
     v, own, events = position()

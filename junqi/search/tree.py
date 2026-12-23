@@ -94,6 +94,8 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
+        self.coverage = payload.get("coverage", False)
+        self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
         if "reranker" in payload:
@@ -147,6 +149,10 @@ class Search:
             rows = dict(zip(ORIGINS, pred, strict=True))
             by_cell = {x: rows[t] for x, t in evidence.at.items()}
             risks = guard.exposure(v, by_cell, breaches=breaches)
+            # Soften the actor, leaving the cost of exposing the flag and
+            # the tactical preferences for mines and camps at full strength.
+            if self.temper:
+                prior = [sqrt(p) for p in prior]
             prior = guard.adjust(
                 v, prior, evidence, pred,
                 defend=self.defended, clearance=self.clearance,
@@ -159,24 +165,34 @@ class Search:
 
                 prior = rerank(self.reranker, v, by_cell, risks, prior)
         weights = dict(zip(v.actions, prior, strict=True))
-        peak = max(prior)
-        choices = sorted(
-            (a for a in v.actions if weights[a] >= 0.08 * peak),
-            key=lambda a: (-round(weights[a], 6), a),
-        )[:3]
+        if self.coverage:
+            choices = [a for a in v.actions if weights[a]]
+        else:
+            peak = max(prior)
+            choices = sorted(
+                (a for a in v.actions if weights[a] >= 0.08 * peak),
+                key=lambda a: (-round(weights[a], 6), a),
+            )[:3]
         if len(choices) < 2:
             return prior
         sampler = Sampler(evidence, pred)
         rng = Random(crc32(str((v.board, v.history)).encode()))
+        guesses = [sampler.draw(rng) for _ in range(4)]
+        if self.coverage:
+            from junqi.search.coverage import screen
+
+            ranked = screen(self.value, v, evidence, guesses, weights)
+            choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
+            weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}
         own = opening(v)
         root, tree = Node(v.actions, prior), {}
         # Use identical worlds across alternatives to reduce comparison noise.
         # Back up each batch before selecting the next batch of continuations.
-        for _ in range(2):
+        for start in (0, 2):
             sims = []
-            for _ in range(2):
+            for guess in guesses[start : start + 2]:
                 initial = own.copy()
-                for i, rank in sampler.draw(rng).items():
+                for i, rank in guess.items():
                     initial[i] = -rank
                 for move in choices:
                     sim = Simulation(initial, v.history)

@@ -170,10 +170,10 @@ def load_actor(path, device="cpu"):
         manifest = Path(path)
         spec = json.loads(manifest.read_text())
         kind = spec.get("kind")
-        intercept = kind == "intercept"
+        intercept = kind in ("intercept", "coverage")
         base = "tactic010.pt" if intercept else "guarded.pt"
         if (
-            kind not in ("defended", "clearance", "endgame", "intercept")
+            kind not in ("defended", "clearance", "endgame", "intercept", "coverage")
             or spec.get("weights") != base
         ):
             raise ValueError("unsupported policy manifest")
@@ -185,6 +185,7 @@ def load_actor(path, device="cpu"):
             raise ValueError("unexpected base policy")
         if intercept:
             payload["intercept"] = True
+            payload["coverage"] = kind == "coverage"
         else:
             payload["kind"] = kind
     else:

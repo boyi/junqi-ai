@@ -8,7 +8,7 @@ from junqi.human import engine_version, fingerprint, summarize
 from junqi.web.service import BUNDLED, Service
 
 
-@pytest.mark.parametrize("model", ["TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010"])
+@pytest.mark.parametrize("model", ["TACTIC-006", "TACTIC-007", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012"])
 def test_voluntary_storage_private_idempotent_and_separate(tmp_path, monkeypatch, model):
     torch.set_num_threads(1)
     folder = tmp_path / "private"
