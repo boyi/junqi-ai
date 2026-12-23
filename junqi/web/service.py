@@ -19,6 +19,7 @@ from junqi.search.sampling import supported
 from junqi.training.storage import records
 
 OPTIONAL = {
+    "TACTIC-020": Path(__file__).with_name("tactic020.pt"),
     "TACTIC-016": Path(__file__).with_name("tactic016.pt"),
     "TACTIC-014": Path(__file__).with_name("tactic014.pt"),
 }
