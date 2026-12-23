@@ -82,6 +82,13 @@ def inspect_deep(v, action):
             counts["missed_forced_flag_next"] += 1
     if action in losses and not (guard.danger or guard.forced) and guard.allowed - losses:
         counts["avoidable_last_loss"] += 1
+    if not (guard.danger or guard.forced or wins) and action in guard.allowed - losses:
+        breaches = set()
+        guard.exposure(v, None, breaches=breaches)
+        if action in breaches:
+            counts["exposed_flag_in_two"] += 1
+            if guard.allowed - losses - breaches:
+                counts["avoidable_flag_in_two"] += 1
     for label, candidates in (
         ("losing_attack", guard.losses),
         ("quiet_hanging_piece", guard.hangs),

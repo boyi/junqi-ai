@@ -94,6 +94,14 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
+        self.intercept = payload.get("intercept", False)
+        self.reranker = None
+        if "reranker" in payload:
+            from junqi.search.rerank import MoveNet
+
+            self.reranker = MoveNet()
+            self.reranker.load_state_dict(payload["reranker"])
+            self.reranker.eval()
         self.endgame = payload["kind"] == "endgame"
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
@@ -135,15 +143,21 @@ class Search:
         pred = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1).tolist()
         if self.guarded:
             guard = Guard(v, evidence)
+            breaches = set() if self.intercept else None
+            rows = dict(zip(ORIGINS, pred, strict=True))
+            by_cell = {x: rows[t] for x, t in evidence.at.items()}
+            risks = guard.exposure(v, by_cell, breaches=breaches)
             prior = guard.adjust(
                 v, prior, evidence, pred,
                 defend=self.defended, clearance=self.clearance,
-                flag_route=self.flag_route,
+                flag_route=self.flag_route, risks=risks,
             )
             if self.endgame:
-                rows = dict(zip(ORIGINS, pred, strict=True))
-                by_cell = {x: rows[t] for x, t in evidence.at.items()}
-                prior = endgame_prior(v, guard, prior, by_cell)
+                prior = endgame_prior(v, guard, prior, by_cell, breaches=breaches)
+            if self.reranker is not None and not (guard.forced or guard.danger):
+                from junqi.search.rerank import rerank
+
+                prior = rerank(self.reranker, v, by_cell, risks, prior)
         weights = dict(zip(v.actions, prior, strict=True))
         peak = max(prior)
         choices = sorted(
