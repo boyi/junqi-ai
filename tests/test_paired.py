@@ -22,6 +22,9 @@ from junqi.training.paired import branches, select, worlds
 from junqi.training.storage import append, records
 from junqi.web.service import BUNDLED
 from scripts.compare_moves import finish as play_out
+from scripts.paired_pooling import PooledValue, evaluate, train_both
+from scripts.paired_resample import probe
+from scripts.paired_transfer import summary
 from scripts.verify_containment import divergence, load_pair
 
 
@@ -62,6 +65,25 @@ def inputs(actor, v):
     return e, rows, g, p, choices
 
 
+def test_repeated_and_independent_continuations_are_paired(tmp_path):
+    checkpoint(tmp_path / "base.pt")
+    actor = load_actor(tmp_path / "base.pt")
+    v = position()
+    e, rows, _, _, choices = inputs(actor, v)
+    moves = [a for a, _ in choices]
+    x = features(actor, v, e, rows, choices)
+    result = probe(actor, v, moves, Random(351512), 3, 9)
+    assert result["original_risk"] == x[..., 1].mean(0).tolist()
+    flipped = probe(actor, position(1), moves[::-1], Random(351512), 3, 9)
+    for field, scores in result.items():
+        assert scores == flipped[field][::-1]
+        assert all(0 <= p <= 1 for p in scores)
+    with pytest.raises(ValueError):
+        probe(actor, v, moves, Random(0), 4, 3)
+    with pytest.raises(ValueError):
+        probe(actor, v, [moves[0]] * 2, Random(0), 2, 3)
+
+
 def test_repeated_worlds_are_paired_legal_and_masked(tmp_path):
     checkpoint(tmp_path / "base.pt")
     a = load_actor(tmp_path / "base.pt")
@@ -93,13 +115,14 @@ def test_repeated_worlds_are_paired_legal_and_masked(tmp_path):
     assert rescore(None, 0.1, a, v, p, e, rows, g) is p
 
 
-def test_value_equivariance_and_terminal_outcomes(tmp_path):
+@pytest.mark.parametrize("network", [PairedValue, PooledValue])
+def test_value_equivariance_and_terminal_outcomes(tmp_path, network):
     checkpoint(tmp_path / "base.pt")
     a = load_actor(tmp_path / "base.pt")
     v = position()
     e, rows, g, p, choices = inputs(a, v)
     x = features(a, v, e, rows, choices)
-    net = PairedValue()
+    net = network()
     assert x.shape == (8, 2, 16)
     torch.testing.assert_close(features(a, v, e, rows, choices[::-1]), x.flip(1))
     torch.testing.assert_close(net(x), net(x.flip(0)))
@@ -113,6 +136,22 @@ def test_value_equivariance_and_terminal_outcomes(tmp_path):
         return torch.tensor([0.4, 0.45])
 
     assert rescore(conservative, 0.1, a, v, p, e, rows, g) is p
+
+
+def test_pooling_changes_only_the_position_of_the_average():
+    torch.manual_seed(11)
+    x = torch.rand(12, 8, 2, 16)
+    x[..., -1] = 0
+    y = torch.randint(3, (12, 6, 2)).float() / 2
+    split = torch.tensor([0] * 8 + [1] * 4)
+    late, early = PairedValue(), PooledValue()
+    early.load_state_dict(late.state_dict())
+    torch.testing.assert_close(late(x[:, :1]), early(x[:, :1]))
+    assert not torch.allclose(late(x), early(x))
+    models = train_both(x, y, split, 13, epochs=2)
+    result = evaluate(models, x, y)
+    assert set(result["results"]) == {"early", "late"}
+    assert all(m["n"] == len(y) for m in result["results"].values())
 
 
 def test_only_the_two_selected_moves_can_swap(tmp_path):
@@ -184,3 +223,15 @@ def test_training_split_and_target_integrity(tmp_path):
     actual = probabilities(trained, position())
     assert sum(actual) == pytest.approx(1)
     assert actual == pytest.approx(probabilities(trained, position(1)))
+
+
+def test_frozen_continuations_can_disagree():
+    rows = [dict(fast=[0, 1], search=[1, 0.5]), dict(fast=[0, 0], search=[1, 1])]
+    run = dict(folder="example", code="same", rows=rows)
+    result = summary([run])
+    assert result["n"] == 2
+    assert result["fast"]["mean"] == 0.5 and result["search"]["mean"] == -0.25
+    with pytest.raises(ValueError, match="duplicate"):
+        summary([run, run])
+    with pytest.raises(ValueError, match="mixed"):
+        summary([run, dict(run, folder="other", code="different")])
