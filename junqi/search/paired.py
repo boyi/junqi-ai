@@ -119,6 +119,13 @@ def rescore(net, margin, actor, v, prior, e, rows, guard):
     old, new = net(x).tolist()
     if new - old <= margin:
         return prior
+    if getattr(actor.search, "confirm", False):
+        from junqi.search.confirm import confirmation
+
+        moves = [a for a, _ in choices]
+        report = confirmation(actor, v, e, rows, moves, x[..., 1].mean(0).tolist())
+        if not report["accept"]:
+            return prior
     result = prior.copy()
     i, j = [v.actions.index(a) for a, _ in choices]
     result[i], result[j] = result[j], result[i]
