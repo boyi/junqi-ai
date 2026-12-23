@@ -19,7 +19,7 @@ def one_ply(board, action, quiet):
     return game.get_global_state()[0] + [-1]
 
 
-def screen(value, v, evidence, guesses, weights, *, defend=False):
+def screen(value, v, evidence, guesses, weights, *, defend=False, strata=None):
     """Score action averages. Never choose a different move for each world."""
     actions = sorted(a for a, p in weights.items() if p)
     results = []
@@ -43,6 +43,12 @@ def screen(value, v, evidence, guesses, weights, *, defend=False):
     # plies. Keep the existing deep search scale of seven.
     # An opponent with perfect knowledge of one guessed board might know
     # more than the real opponent. Use a soft penalty, never a legality mask.
+    if strata:
+        from junqi.search.strata import risk
+
+        extra = risk(v, evidence, strata, actions)
+        for a in actions:
+            threats[a] = (threats[a] + 2 * len(guesses) * extra[a]) / 3
     low = min(threats.values(), default=0)
     return {
         a: weights[a] * exp(1.3 * (s / len(guesses) - 0.5) - 7 * (threats[a] - low) / len(guesses))

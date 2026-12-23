@@ -18,6 +18,8 @@
 
 可选的 [TACTIC-014](docs/TACTIC-014.md) 从公开走子轨迹估计军衔，检查同一敌子连续突袭军旗的路线。[TACTIC-016](docs/TACTIC-016.md) 在相同权重上加入机动子数量约束和残局围堵。按对应文档生成文件后按需安装，再重启服务。首页优先使用 016，其次是 014，未安装时默认使用随仓库提供的 012。
 
+[017 守旗实验](docs/TACTIC-017.md)联合检查入侵军衔和敌旗位置，比较风险估计、换边得分与反例。独立测试未证实对 016 的优势，017 仅供离线复现。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
