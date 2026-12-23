@@ -1,5 +1,6 @@
 """Public-prefix tests for identity inference and three-move incursions."""
 
+from collections import Counter
 from dataclasses import replace
 from random import Random
 
@@ -8,10 +9,11 @@ import torch
 
 from junqi._engine import raids
 from junqi.agents.inference import probabilities
-from junqi.envs.game import deal, reconstruct
+from junqi.envs.game import BOARD, RULES, deal, reconstruct
 from junqi.models.policy import load_actor
 from junqi.search.evidence import Evidence, ORIGINS
-from junqi.search.sampling import match, opening, Sampler
+from junqi.search.sampling import match, opening, Sampler, supported
+from junqi.search.strata import risk, strata
 from junqi.search.tracks import trace
 from junqi.search.tree import Simulation
 from junqi.training.displaced import generate
@@ -19,9 +21,11 @@ from junqi.training.games import Table, play
 from junqi.training.storage import append
 from junqi.training.tracks import samples, fit
 from junqi.web.service import BUNDLED
+from scripts.score_raids import estimate, measure
+from scripts.verify_containment import divergence, load_pair
 
 
-def test_camp_attack_under_every_supported_intruder_rank():
+def camp_attack(side=0, mirror=False):
     # Seed 331004 vs rule, game 48, before ply 15. Only the canonical
     # opening of the defending side and public events are retained.
     own = [0] * 30 + [
@@ -34,9 +38,24 @@ def test_camp_attack_under_every_supported_intruder_rank():
         (40, 10, 0), (34, 38, 0), (45, 15, 0), (24, 39, 3),
         (44, 14, 1), (38, 43, 1),
     ]
-    events = [[k % 2, i, j, result, 58 if k == 6 else -1, -1]
-              for k, (i, j, result) in enumerate(steps)]
-    v = reconstruct(own, 0, 0, events)
+
+    def cell(i):
+        if mirror:
+            i += 4 - 2 * (i % 5)
+        return 59 - i if side else i
+
+    events = []
+    for k, (i, j, result) in enumerate(steps):
+        flags = [-1, -1]
+        if k == 6:
+            flags[side] = cell(58)
+        events.append([side ^ (k % 2), cell(i), cell(j), result, *flags])
+    return reconstruct([own[cell(i)] for i in range(60)], side, side, events)
+
+
+def test_camp_attack_under_every_supported_intruder_rank():
+    v = camp_attack()
+    own = opening(v)
     e = Evidence(v.history)
     intruder = e.at[43]
     assert e.options[intruder] == {4, 5, 6, 7, 9}
@@ -51,6 +70,112 @@ def test_camp_attack_under_every_supported_intruder_rank():
         assert sim.decision() == v
         current, _, quiet = sim.game.get_global_state()
         assert raids(current, quiet, [(14, 13), (52, 48)]) == [rank >= 6, False]
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_weighted_raid_strata_use_only_the_public_prefix(mirror):
+    torch.set_num_threads(1)
+    v = camp_attack(mirror=mirror)
+    assert v == camp_attack(1, mirror)
+    actor = load_actor(BUNDLED["TACTIC-012"])
+    actor.search.raid = actor.search.stratify = True
+    e = Evidence(v.history)
+    known = supported(e)
+    rows = actor.search.distribution(e, v.history).tolist()
+    by_token = dict(zip(ORIGINS, rows, strict=True))
+    cells = {i: by_token[t] for i, t in e.at.items()}
+    draws = strata(v, e, known, cells, Sampler(e, rows))
+    x, camp = (41, 46) if mirror else (43, 48)
+    assert len(draws) == 10
+    assert sum(w for _, w in draws) == pytest.approx(1)
+    assert all(w > 0 for _, w in draws)
+    expected = probabilities(actor, v)
+    assert v.actions[expected.index(max(expected))][1] == camp
+    rev = replace(v, actions=v.actions[::-1])
+    assert probabilities(actor, rev)[::-1] == pytest.approx(expected)
+    covered = set()
+    for guess, _ in draws:
+        board = opening(v)
+        for token, rank in guess.items():
+            board[token] = -rank
+        covered.add((guess[e.at[x]], board.index(-12)))
+        masked = Simulation(board, v.history).decision()
+        assert masked == v
+        assert probabilities(actor, masked) == expected
+    assert covered == {(r, f) for r in known[x] for f in (1, 3)}
+    assert risk(v, e, draws, v.actions) == risk(v, e, draws, v.actions[::-1])
+
+
+def test_stratified_017_regression(tmp_path):
+    torch.set_num_threads(1)
+    v = camp_attack()
+    for name in ("TACTIC-010", "TACTIC-016"):
+        if name not in BUNDLED:
+            continue
+        raw = torch.load(BUNDLED[name], weights_only=True)
+        raw.update(intercept=True, coverage=True, raid=True, contain=True)
+        a, b = tmp_path / "new.pt", tmp_path / "old.pt"
+        torch.save(raw, b)
+        torch.save(dict(raw, stratify=True), a)
+        new, old = load_pair(a, b, "stratify")
+        before = probabilities(old, v)
+        after = probabilities(new, v)
+        assert v.actions[before.index(max(before))] == (14, 13)
+        assert v.actions[after.index(max(after))] == (53, 48)
+        _, pred, worlds = estimate(new.search, v)
+        assert worlds == 14
+        assert pred["base"][14, 13] == 0 < pred["combined"][14, 13]
+        assert pred["combined"][53, 48] == 0
+        e = Evidence(v.history)
+        board = opening(v)
+        for token, rank in match(e.options, ORIGINS).items():
+            board[token] = -rank
+        prefix = [[p, i, j, outcome, r, b] for p, i, j, outcome, _, r, b in v.history]
+        fields = dict(initial=board, first=0, rules=RULES, board=BOARD)
+        x = dict(fields, players=["a", "b"], game=1, events=prefix + [[0, 53, 48, 0, -1, -1]])
+        y = dict(fields, players=["b", "a"], game=2, events=prefix + [[0, 14, 13, 0, -1, -1]])
+        change = divergence(y, x, new, old, "stratify")
+        assert change["ply"] == 15 and change["moves"] == [(14, 13), (53, 48)]
+        assert change["risks"]["combined"][0] > 0 and not change["actual"][1]
+        with pytest.raises(ValueError, match="stratification off"):
+            load_pair(a, a, "stratify")
+        torch.save(dict(raw, stratify=True, raid=False), a)
+        with pytest.raises(ValueError, match="raid search"):
+            load_actor(a)
+
+
+def test_strata_drop_incompatible_flag_and_intruder_combinations():
+    e = Evidence(())
+    first = match(e.options | {1: [9], 3: [12], 25: [6]}, ORIGINS)
+    # Every token except three is fixed. If 25 is the commander the
+    # headquarters at 1 cannot hold that commander, so it must hold the flag.
+    e.options = {t: {r} for t, r in first.items()} | {1: {9, 12}, 3: {6, 12}, 25: {6, 9}}
+    e.at[43] = e.at.pop(25)
+    known = supported(e)
+    assert known[43] == {6, 9} and 12 in known[1] & known[3]
+    rows = [[0.0] * 12 for _ in ORIGINS]
+    cells = {x: rows[0] for x in known}
+    v = camp_attack()
+    sampler = Sampler(e, rows)
+    draws = strata(v, e, known, cells, sampler)
+    assert {(a[1], a[3], a[25], p) for a, p in draws} == {(9, 12, 6, 0.5), (12, 6, 9, 0.5)}
+    assert not strata(v, e, known | {43: {9}, 3: {6}}, cells, sampler)
+    with pytest.raises(ValueError, match="no formation"):
+        sampler.draw(Random(0), fixed={25: 12})
+
+
+def test_raid_audit_separates_coverage_from_quarter_risk_alarms():
+    a, b, c = (14, 13), (52, 48), (53, 48)
+    totals = Counter()
+    predictions = {"base": {a: 0.25, b: 0.0, c: 0.25}, "combined": {a: 0.1, b: 0.2, c: 0}}
+    measure(totals, ([a, b, c], predictions, 14), [True, True, False], a)
+    assert totals["worlds"] == 14 and totals["positions"] == 1
+    assert totals["played"] == 1 and totals["all_positive"] == 2
+    assert totals["all_base_miss"] == 1 and not totals["all_combined_miss"]
+    assert totals["played_combined_miss25"] == 1 and not totals["played_base_miss25"]
+    assert totals["all_base_false25"] == 1 and not totals["played_base_false25"]
+    assert totals["played_combined_sse"] == pytest.approx(0.81)
+
 
 # Only own ranks and public results, from 261004, game 28, before ply 31.
 OWN = [0] * 30 + [

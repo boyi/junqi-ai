@@ -121,6 +121,11 @@ class Search:
             self.joint = weights
         self.coverage = payload.get("coverage", False)
         self.raid = payload.get("raid", False)
+        self.stratify = payload.get("stratify", False)
+        if self.stratify and not (
+            self.raid and self.coverage and payload["kind"] == "endgame" and self.joint is None
+        ):
+            raise ValueError("stratification needs endgame raid search without a layout model")
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -232,9 +237,14 @@ class Search:
         if self.coverage:
             from junqi.search.coverage import screen
 
+            defend = self.raid and self.guarded and not guard.forced and not guard.danger
+            extra = None
+            if defend and self.stratify:
+                from junqi.search.strata import strata
+
+                extra = strata(v, evidence, guard.known, by_cell, sampler)
             ranked = screen(
-                self.value, v, evidence, guesses, weights,
-                defend=self.raid and self.guarded and not guard.forced and not guard.danger,
+                self.value, v, evidence, guesses, weights, defend=defend, strata=extra,
             )
             if self.guarded and (self.returns is not None or self.exchange_odds):
                 from junqi.search.returns import adjust

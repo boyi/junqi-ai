@@ -1,4 +1,4 @@
-"""Audit a deterministic containment ablation on fresh paired duel records."""
+"""Audit a single endgame search switch on fresh paired duel records."""
 
 import argparse
 from collections import Counter
@@ -18,6 +18,7 @@ from junqi.search.evidence import Evidence
 from junqi.training.branches import decision
 from junqi.training.storage import records
 from scripts.check_draws import choose
+from scripts.score_raids import estimate
 
 
 def scores(games):
@@ -56,7 +57,7 @@ def read_run(folder, opponent):
     return games, config["code"]
 
 
-def divergence(a, b, candidate, base):
+def divergence(a, b, candidate, base, switch="contain"):
     """Recreate both decisions from the same prefix before comparing to truth."""
     for k, (x, y) in enumerate(zip(a["events"], b["events"], strict=True)):
         if x == y:
@@ -67,11 +68,29 @@ def divergence(a, b, candidate, base):
         if a["players"][side] == "b":
             a, b, x, y = b, a, y, x
         v = decision(a, k)
-        if v != decision(b, k) or not 24 <= v.quiet <= 67:
+        if v != decision(b, k) or (switch == "contain" and not 24 <= v.quiet <= 67):
             raise ValueError("unexpected divergence")
         for actor, event in ((candidate, x), (base, y)):
             if choose(actor, v) != rotate(event[1:3], side):
                 raise ValueError("policy mismatch at first divergence")
+        if switch == "stratify":
+            from junqi._engine import raids
+
+            report = estimate(candidate.search, v)
+            if report is None:
+                raise ValueError("no stratified decision at divergence")
+            _, predictions, budget = report
+            moves = [rotate(ev[1:3], side) for ev in (y, x)]
+            risks = {key: [scores[m] for m in moves] for key, scores in predictions.items()}
+            # Compare the predictions with the actual raid only after both
+            # policies and the calibration control have been run.
+            board = replay(a, k).get_global_state()[0]
+            if side:
+                board = [-r for r in board[::-1]]
+            return dict(
+                game=a["game"], ply=k + 1, quiet=v.quiet, worlds=budget,
+                moves=moves, risks=risks, actual=raids(board, v.quiet, moves),
+            )
         lo, hi = mobility_bounds(Evidence(v.history))
         actual = mobile(replay(a, k).get_global_state()[0], 1 - side)
         if not (lo <= actual <= hi <= 2 and mobile(v.board, 0) > hi):
@@ -80,7 +99,7 @@ def divergence(a, b, candidate, base):
     return None
 
 
-def compare(candidate, base, runs, against_rule, seed):
+def compare(candidate, base, runs, against_rule, seed, switch="contain"):
     totals, boards, versions, deltas, points, changes = Counter(), set(), set(), [], [], []
     for paths in runs:
         if len(paths) != (2 if against_rule else 1):
@@ -107,7 +126,7 @@ def compare(candidate, base, runs, against_rule, seed):
         for a, b in cases:
             if a["events"] == b["events"]:
                 continue
-            change = divergence(a, b, candidate, base)
+            change = divergence(a, b, candidate, base, switch)
             change["folder"] = str(paths[0])
             change["delta"] = (
                 scores([a])[0] - scores([b])[0] if against_rule else sum(scores([a, b])) - 1
@@ -125,12 +144,13 @@ def compare(candidate, base, runs, against_rule, seed):
     return results
 
 
-def load_pair(candidate, base):
+def load_pair(candidate, base, switch="contain"):
     """Ensure the weights and every other search setting are frozen."""
     new = torch.load(candidate, map_location="cpu", weights_only=True)
     old = torch.load(base, map_location="cpu", weights_only=True)
-    if new.pop("contain", None) is not True or old.pop("contain", False):
-        raise ValueError("expected a containment candidate and a control with containment off")
+    name = {"contain": "containment", "stratify": "stratification"}[switch]
+    if new.pop(switch, None) is not True or old.pop(switch, False):
+        raise ValueError(f"expected a {name} candidate and a control with {name} off")
     if old.get("kind") != "endgame":
         raise ValueError("expected an endgame search policy")
     if new.keys() != old.keys():
@@ -149,8 +169,10 @@ if __name__ == "__main__":
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--run", action="append", nargs="+", type=Path, required=True)
     parser.add_argument("--against-rule", action="store_true")
+    parser.add_argument("--switch", choices=("contain", "stratify"), default="contain")
     parser.add_argument("--seed", type=int, required=True)
     args = parser.parse_args()
     torch.set_num_threads(1)
-    candidate, base = load_pair(args.candidate, args.base)
-    print(json.dumps(compare(candidate, base, args.run, args.against_rule, args.seed), indent=2))
+    candidate, base = load_pair(args.candidate, args.base, args.switch)
+    stats = compare(candidate, base, args.run, args.against_rule, args.seed, args.switch)
+    print(json.dumps(stats, indent=2))

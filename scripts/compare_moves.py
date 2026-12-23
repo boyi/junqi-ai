@@ -8,6 +8,7 @@ from random import Random
 import numpy as np
 import torch
 
+from junqi.agents.baselines import rule
 from junqi.agents.inference import probabilities
 from junqi.models.policy import load_actor
 from junqi.search.evidence import Evidence
@@ -25,8 +26,13 @@ def finish(board, v, move, actors):
     sim.move(move)
     while not sim.game.is_terminal():
         obs = sim.decision()
-        weights = probabilities(actors[sim.game.current_player()], obs)
-        sim.move(obs.actions[weights.index(max(weights))])
+        actor = actors[sim.game.current_player()]
+        if actor is rule:
+            index = rule(obs)
+        else:
+            weights = probabilities(actor, obs)
+            index = weights.index(max(weights))
+        sim.move(obs.actions[index])
     return (1 + sim.game.get_rewards()[0]) / 2
 
 
@@ -67,7 +73,7 @@ if __name__ == "__main__":
     p.add_argument("--belief", default="junqi/web/joint.json")
     p.add_argument("--ours", default="junqi/web/coverage.json")
     p.add_argument("--second-ours", help="continue the second branch with this policy")
-    p.add_argument("--opponent", default="junqi/web/tactic010.pt")
+    p.add_argument("--opponent", default="junqi/web/tactic010.pt", help="checkpoint or rule")
     p.add_argument("--samples", type=int, default=64)
     p.add_argument("--seed", type=int, default=260013)
     args = p.parse_args()
@@ -76,7 +82,7 @@ if __name__ == "__main__":
     if rec is None or not 1 <= args.ply <= len(rec["events"]):
         p.error("unknown game or ply")
     v = decision(rec, args.ply - 1)
-    actors = load_actor(args.ours), load_actor(args.opponent)
+    actors = load_actor(args.ours), rule if args.opponent == "rule" else load_actor(args.opponent)
     moves = (tuple(args.moves[:2]), tuple(args.moves[2:]))
     search = load_actor(args.belief).search
     second = load_actor(args.second_ours) if args.second_ours else None
