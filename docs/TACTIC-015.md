@@ -53,3 +53,5 @@ python -m scripts.check_draws "$d"/main/*/replay.jsonl --agent-a "$d/model/actor
 python -m scripts.compare_moves "$d/net/random/replay.jsonl" --game 8 --ply 154 --moves 50 52 50 51 \
   --belief "$d/model/odds.pt" --ours "$d/model/odds.pt" --opponent "$d/model/actor.pt" --samples 32 --seed 306154
 ```
+
+[016](TACTIC-016.md) 回到 014 的同一套权重，用全军匹配约束剩余机动子数，测试提前控制退路能否减少优势和棋。
