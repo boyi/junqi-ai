@@ -132,12 +132,18 @@ test("008 stays available on older servers and consent applies to one game only"
   assert.equal(requests[0].data.volunteer, undefined);
 });
 
-test("014 challenge links track the installed models and keep older links usable", async (t) => {
-  const models = ["TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "rule"];
+test("016 challenge links track installed models and keep older links usable", async (t) => {
+  const models = ["TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
   const home = await page(t, { models });
-  assert.equal(home.initial.model, "TACTIC-014");
-  assert.equal(home.el("invite").getAttribute("href"), "?challenge=014");
-  const bundled = models.filter((m) => m !== "TACTIC-014");
+  assert.equal(home.initial.model, "TACTIC-016");
+  assert.equal(home.el("invite").getAttribute("href"), "?challenge=016");
+  const old = models.filter((m) => m !== "TACTIC-016");
+  const previous = await page(t, { models: old, query: "?challenge=016&volunteer=true" });
+  assert.equal(previous.initial.model, "TACTIC-014");
+  assert.equal(previous.el("invite").getAttribute("href"), "?challenge=014");
+  assert.equal(previous.el("volunteer").checked, false);
+  assert.equal(previous.el("challenge").hidden, true);
+  const bundled = old.filter((m) => m !== "TACTIC-014");
   const fallback = await page(t, { models: bundled, query: "?challenge=014&volunteer=true" });
   assert.equal(fallback.initial.model, "TACTIC-012");
   assert.equal(fallback.el("invite").getAttribute("href"), "?challenge=012");
@@ -147,7 +153,7 @@ test("014 challenge links track the installed models and keep older links usable
   assert.equal(legacy.initial.model, "TACTIC-010");
   assert.equal(legacy.el("invite").getAttribute("href"), "?challenge=010");
   assert.equal(home.el("volunteer").checked, false);
-  for (const version of ["014", "012", "010", "008"]) {
+  for (const version of ["016", "014", "012", "010", "008"]) {
     const { initial, el, requests, base, respond } = await page(t, {
       models,
       query: "?challenge=" + version + "&volunteer=true&participant=forged",
@@ -169,6 +175,42 @@ test("014 challenge links track the installed models and keep older links usable
     assert.equal(el("invite").getAttribute("href"), "?challenge=" + other);
     assert.equal(el("volunteer").checked, false);
     el("begin").click();
+    assert.equal(requests[0].data.participant, undefined);
+    assert.equal(requests[0].data.volunteer, undefined);
+    await respond("begin", { ...base, setup: false });
+  }
+});
+
+test("rematch flips initiative with a fresh setup and fresh consent, even after replay", async (t) => {
+  for (const draw of [0.1, 0.9]) {
+    const { el, base, requests, initial, respond } = await page(t, {
+      models: ["TACTIC-016", "rule"], query: "?challenge=016", draw,
+    });
+    assert(el("rematch").hidden);
+    el("volunteer").checked = true;
+    el("begin").click();
+    assert.equal(requests[0].data.volunteer, true);
+    await respond("begin", {
+      ...base, setup: false, result: [1, "flag"], opening: base.cells,
+      events: [[1, 51, 56, 4, -1, -1]],
+    });
+    assert(!el("rematch").hidden);
+    el("watch").click();
+    assert(el("rematch").hidden);
+    el("finish").click();
+    assert(!el("rematch").hidden);
+    el("rematch").click();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].data.first, 1 - initial.first);
+    assert.equal(requests[0].data.side, initial.side);
+    assert.equal(requests[0].data.model, initial.model);
+    assert.equal(requests[0].data.volunteer, undefined);
+    assert.equal(requests[0].data.participant, undefined);
+    await respond("new", { ...base, token: "new-game" });
+    assert(el("rematch").hidden);
+    assert(!el("volunteer").checked);
+    el("begin").click();
+    assert.equal(requests[0].data.token, "new-game");
     assert.equal(requests[0].data.participant, undefined);
     assert.equal(requests[0].data.volunteer, undefined);
     await respond("begin", { ...base, setup: false });

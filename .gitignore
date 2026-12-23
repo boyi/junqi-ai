@@ -8,5 +8,6 @@ __pycache__/
 engine/target/
 experiments/
 /junqi/web/tactic014.pt
+/junqi/web/tactic016.pt
 .DS_Store
 node_modules/

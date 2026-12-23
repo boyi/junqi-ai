@@ -6,11 +6,12 @@ from random import Random
 import pytest
 import torch
 
+from junqi._engine import raids
 from junqi.agents.inference import probabilities
 from junqi.envs.game import deal, reconstruct
 from junqi.models.policy import load_actor
 from junqi.search.evidence import Evidence, ORIGINS
-from junqi.search.sampling import opening, Sampler
+from junqi.search.sampling import match, opening, Sampler
 from junqi.search.tracks import trace
 from junqi.search.tree import Simulation
 from junqi.training.displaced import generate
@@ -18,6 +19,38 @@ from junqi.training.games import Table, play
 from junqi.training.storage import append
 from junqi.training.tracks import samples, fit
 from junqi.web.service import BUNDLED
+
+
+def test_camp_attack_under_every_supported_intruder_rank():
+    # Seed 331004 vs rule, game 48, before ply 15. Only the canonical
+    # opening of the defending side and public events are retained.
+    own = [0] * 30 + [
+        8, 9, 6, 2, 3, 2, 0, 1, 0, 10, 6, 10, 0, 3, 7,
+        2, 0, 3, 0, 1, 1, 11, 4, 5, 11, 4, 11, 7, 12, 5,
+    ]
+    steps = [
+        (30, 25, 3), (20, 35, 3), (31, 30, 0), (15, 30, 2),
+        (30, 10, 1), (19, 23, 0), (10, 5, 2), (29, 34, 1),
+        (40, 10, 0), (34, 38, 0), (45, 15, 0), (24, 39, 3),
+        (44, 14, 1), (38, 43, 1),
+    ]
+    events = [[k % 2, i, j, result, 58 if k == 6 else -1, -1]
+              for k, (i, j, result) in enumerate(steps)]
+    v = reconstruct(own, 0, 0, events)
+    e = Evidence(v.history)
+    intruder = e.at[43]
+    assert e.options[intruder] == {4, 5, 6, 7, 9}
+    # One fully matched, replayable army per feasible rank. Classify the
+    # line, without treating it as proof for every possible hidden army.
+    for rank in e.options[intruder]:
+        opts = e.options | {intruder: {rank}}
+        board = own.copy()
+        for t, r in match(opts, sorted(ORIGINS, key=lambda t: len(opts[t]))).items():
+            board[t] = -r
+        sim = Simulation(board, v.history)
+        assert sim.decision() == v
+        current, _, quiet = sim.game.get_global_state()
+        assert raids(current, quiet, [(14, 13), (52, 48)]) == [rank >= 6, False]
 
 # Only own ranks and public results, from 261004, game 28, before ply 31.
 OWN = [0] * 30 + [

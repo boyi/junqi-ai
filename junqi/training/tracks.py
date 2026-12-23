@@ -143,5 +143,6 @@ if __name__ == "__main__":
     p.add_argument("--games", nargs="+", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--epochs", type=int, default=10)
+    p.add_argument("--seed", type=int, default=1403, help="model initialization and minibatches")
     args = p.parse_args()
-    fit(samples(args.games), args.out, args.epochs)
+    fit(samples(args.games), args.out, args.epochs, seed=args.seed)

@@ -380,7 +380,7 @@
       <div class="box">
         <div id="challenge" hidden>
           <strong id="challengeTitle"></strong> · 打开链接时随机决定先手，可自行调整。
-          想帮忙评估棋力，可以在开局前勾选下方选项。
+          终局后可换先手再战。每局都可以单独选择是否参加评估。
         </div>
         <div id="logs" hidden>
           <label>实验<select id="exp"></select></label>
@@ -418,6 +418,7 @@
           <button id="new">重新布阵</button><button id="begin" class="primary">确认开局</button>
           <button id="sync" class="primary" hidden>重新同步</button>
           <button id="watch" class="primary" hidden>回看本局</button>
+          <button id="rematch" hidden>换先手再战</button>
         </div>
         <div id="turns" hidden>
           <input id="timeline" type="range" min="0" value="0" />
@@ -640,7 +641,7 @@
       }
       shownEvents = events;
     }
-    const challenges = ["TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008"];
+    const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008"];
     let challenge = null;
     function render(s) {
       state = s;
@@ -671,6 +672,7 @@
         $("invite").setAttribute("href", "?challenge=" + version);
       }
       $("watch").hidden = reviewing || watching || !s.result || !s.opening;
+      $("rematch").hidden = reviewing || watching || !s.result || !challenges.includes(opponent);
       $("new").textContent = s.setup ? "重新布阵" : "新对局";
       $("fullBox").hidden = !(reviewing || watching || s.result);
       $("hint").textContent = s.result
@@ -758,7 +760,7 @@
     function setBusy(value) {
       busy = value;
       $("board").setAttribute("aria-busy", String(value));
-      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch", "volunteer"])
+      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch", "rematch", "volunteer"])
         $(id).disabled = value;
       $("review").disabled = value || watching || needsSync || !$("exp").options.length;
       $("sync").hidden = !needsSync;
@@ -971,6 +973,11 @@
       }
     };
     $("new").onclick = () => request("new");
+    $("rematch").onclick = () => {
+      if (!ending || busy || reviewing || watching) return;
+      $("first").value = String(1 - Number(liveOptions.first));
+      return request("new");
+    };
     $("begin").onclick = () => {
       if ($("study").hidden || !$("volunteer").checked) return request("begin");
       // Create a browser code only after explicit consent. Never reuse a match token.

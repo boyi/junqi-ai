@@ -18,7 +18,10 @@ from junqi.search.evidence import Evidence
 from junqi.search.sampling import supported
 from junqi.training.storage import records
 
-OPTIONAL = {"TACTIC-014": Path(__file__).with_name("tactic014.pt")}
+OPTIONAL = {
+    "TACTIC-016": Path(__file__).with_name("tactic016.pt"),
+    "TACTIC-014": Path(__file__).with_name("tactic014.pt"),
+}
 BUNDLED = {
     **{name: path for name, path in OPTIONAL.items() if path.is_file()},
     "TACTIC-012": Path(__file__).with_name("coverage.json"),

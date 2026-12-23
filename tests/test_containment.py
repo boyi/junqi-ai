@@ -7,10 +7,11 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from junqi._engine import raids
 from junqi.agents.inference import probabilities
-from junqi.envs.game import BASES, reconstruct
+from junqi.envs.game import BASES, BOARD, RULES, reconstruct
 from junqi.models.policy import load_actor
-from junqi.search.containment import can_reply, mobility_bounds, reconsider, space
+from junqi.search.containment import can_reply, mobility_bounds, reconsider, screened, space
 from junqi.search.endgame import mobile
 from junqi.search.evidence import Evidence, ORIGINS
 from junqi.search.guard import Guard
@@ -19,6 +20,7 @@ from junqi.search.sampling import Sampler, match, opening
 from junqi.search.tree import Simulation
 from junqi.web.service import BUNDLED
 from scripts import compare_moves
+from scripts.verify_containment import divergence
 
 # No enemy setup, future moves or terminal label.
 OWN = [0] * 30 + [
@@ -121,6 +123,10 @@ def test_containment_intercepts_from_identical_public_histories(tmp_path):
         assert v.actions[normal.index(max(normal))] == (13, 7)
         model.search.contain = True
         assert probabilities(model, v) == p
+    if "TACTIC-016" in BUNDLED:
+        model = load_actor(BUNDLED["TACTIC-016"])
+        assert model.search.contain and model.search.raid and model.search.use_trace
+        assert probabilities(model, v) == p
 
 
 def test_preserve_fights_forced_defence_and_flag_safety():
@@ -178,6 +184,26 @@ def test_two_continuation_policies_face_identical_hidden_armies(monkeypatch):
         assert second[1:] == (actions[1], ("new", "opponent"))
 
 
+def test_divergence_replays_the_same_mask_when_candidate_is_in_second_game():
+    torch.set_num_threads(1)
+    original = load_actor(BUNDLED["TACTIC-012"])
+    candidate = load_actor(BUNDLED["TACTIC-012"])
+    candidate.search.contain = True
+    v = position()
+    e = Evidence(v.history)
+    b = opening(v)
+    for token, rank in match(e.options, ORIGINS).items():
+        b[token] = -rank
+    events = [[s, i, j, result, red, black] for s, i, j, result, _, red, black in v.history]
+    fields = dict(initial=b, first=0, rules=RULES, board=BOARD)
+    a = dict(fields, players=["a", "b"], game=1, events=events + [[0, 41, 36, 0, -1, -1]])
+    old = dict(fields, players=["b", "a"], game=2, events=events + [[0, 13, 17, 0, -1, -1]])
+    change = divergence(old, a, candidate, original)
+    assert change["game"] == 1 and change["ply"] == 85 and change["upper"] == 2
+    with pytest.raises(ValueError, match="policy mismatch"):
+        divergence(old, a, original, candidate)
+
+
 def test_escape_map_distinguishes_trades_camps_and_engineer_turns():
     board = [0] * 60
     board[30], board[56], board[1] = -2, 12, -12
@@ -190,3 +216,57 @@ def test_escape_map_distinguishes_trades_camps_and_engineer_turns():
     assert space(board, 30, {1: 1}) > free
     board[31] = 2
     assert space(board, 30, {2: 1}) < space(board, 30, {3: 1})
+
+
+def test_chase_cannot_rely_on_breaking_a_possible_mine():
+    # Training seed 1603, opening seed 332002, game 3, before ply 128.
+    # Only the friendly setup and public events up to the decision.
+    own = [0] * 30 + [
+        2, 8, 9, 2, 3, 3, 0, 10, 0, 1, 10, 6, 0, 7, 2,
+        3, 0, 1, 0, 1, 5, 7, 4, 11, 4, 6, 5, 11, 12, 11,
+    ]
+    events = (
+        (29, 34, 1), (32, 27, 1), (34, 33, 1), (27, 28, 1), (33, 31, 1), (28, 26, 1),
+        (31, 30, 1), (26, 25, 1), (30, 25, 3), (43, 38, 0), (20, 35, 1), (40, 35, 3),
+        (15, 45, 1), (50, 45, 2), (24, 39, 3), (47, 42, 0), (22, 27, 0), (41, 36, 0),
+        (27, 32, 0), (37, 32, 3), (19, 44, 1), (38, 44, 1), (14, 44, 3), (49, 9, 2),
+        (9, 54, 2), (54, 14, 0), (45, 46, 0), (14, 13, 0), (10, 50, 0), (51, 50, 1),
+        (5, 53, 1), (52, 53, 1), (46, 52, 0), (50, 52, 1), (18, 23, 0), (13, 9, 0),
+        (16, 17, 0), (9, 8, 2), (23, 28, 0), (52, 48, 0), (17, 23, 0), (48, 44, 0),
+        (23, 27, 0), (44, 9, 0), (12, 13, 0), (9, 14, 0), (27, 32, 0), (36, 32, 1),
+        (28, 26, 0), (32, 27, 0), (26, 27, 3), (14, 9, 0), (0, 5, 0), (9, 19, 0),
+        (5, 50, 0), (55, 50, 1), (6, 11, 0), (50, 10, 0), (11, 10, 2), (10, 5, 0),
+        (7, 11, 0), (5, 7, 0), (11, 17, 0), (19, 14, 0), (17, 23, 0), (7, 6, 0),
+        (23, 27, 0), (14, 9, 0), (27, 33, 0), (6, 7, 0), (33, 38, 0), (9, 14, 0),
+        (38, 43, 0), (42, 48, 0), (43, 42, 0), (14, 19, 0), (42, 46, 0), (19, 23, 0),
+        (46, 45, 0), (23, 17, 0), (45, 49, 0), (17, 12, 0), (49, 39, 0), (12, 11, 0),
+        (39, 45, 0), (11, 6, 0), (45, 46, 0), (6, 5, 0), (46, 42, 0), (5, 11, 0),
+        (42, 38, 0), (11, 10, 0), (38, 44, 0), (48, 44, 3), (13, 19, 0), (10, 11, 0),
+        (19, 13, 0), (11, 5, 0), (13, 18, 0), (5, 6, 0), (18, 23, 0), (6, 11, 0),
+        (23, 28, 0), (7, 13, 0), (28, 29, 0), (11, 17, 0), (29, 49, 0), (13, 7, 0),
+        (49, 39, 0), (17, 11, 0), (39, 38, 0), (11, 6, 0), (38, 42, 0), (6, 5, 0),
+        (42, 46, 0), (5, 10, 0), (46, 47, 0), (7, 6, 0), (47, 42, 0), (53, 48, 0),
+        (42, 38, 0), (10, 30, 0), (38, 39, 0), (30, 34, 0), (39, 38, 0), (48, 42, 0),
+        (38, 43, 0),
+    )
+    history = [
+        [(k + 1) % 2, i, j, result, *((58, 3) if k == 8 else (-1, -1))]
+        for k, (i, j, result) in enumerate(events)
+    ]
+    v = reconstruct(own, 0, 1, history)
+    assert v.quiet == 33
+    g = Guard(v, Evidence(v.history))
+    assert g.known[8] == {5, 6, 7, 8, 11}
+    choices = [(34, 38), (42, 48), (34, 14)]
+    assert set(choices) <= set(v.actions)
+    # Assuming a weak defender at 8 makes 6 -> 8 -> 3 seem faster.
+    assert not any(raids(g.possible, v.quiet, choices))
+    assert screened(v, g, 43, choices) == [(42, 48)]
+    torch.set_num_threads(1)
+    for label in ("TACTIC-012", "TACTIC-016"):
+        if label not in BUNDLED:
+            continue
+        model = load_actor(BUNDLED[label])
+        model.search.contain = True
+        weights = probabilities(model, v)
+        assert v.actions[weights.index(max(weights))] == (42, 48)
