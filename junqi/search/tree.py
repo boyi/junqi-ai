@@ -126,6 +126,21 @@ class Search:
             self.raid and self.coverage and payload["kind"] == "endgame" and self.joint is None
         ):
             raise ValueError("stratification needs endgame raid search without a layout model")
+        self.paired = None
+        if "paired" in payload:
+            from junqi.search.paired import PairedValue
+
+            if not (
+                self.raid and self.coverage and self.contain and self.joint is None
+                and not self.stratify and self.returns is None and not self.exchange_odds
+            ):
+                raise ValueError("paired value requires the 016 search")
+            self.margin = float(payload["paired_margin"])
+            if not 0 <= self.margin <= 1:
+                raise ValueError("invalid paired margin")
+            self.paired = PairedValue()
+            self.paired.load_state_dict(payload["paired"])
+            self.paired.eval()
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
         self.reranker = None
@@ -217,6 +232,10 @@ class Search:
             from junqi.search.containment import reconsider
 
             return reconsider(v, result, evidence, guard, by_cell, risks)
+        if self.paired is not None:
+            from junqi.search.paired import rescore
+
+            return rescore(self.paired, self.margin, actor, v, result, evidence, pred, guard)
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
