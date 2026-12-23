@@ -94,6 +94,12 @@ class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
     def __init__(self, payload):
+        self.joint = None
+        if "joint" in payload:
+            weights = torch.tensor(payload["joint"], dtype=torch.float32)
+            if weights.shape != (9,) or not torch.isfinite(weights).all():
+                raise ValueError("invalid flag and mine coefficients")
+            self.joint = weights
         self.coverage = payload.get("coverage", False)
         self.temper = self.coverage or payload.get("temper", False)
         self.intercept = payload.get("intercept", False)
@@ -142,7 +148,13 @@ class Search:
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
             return prior
         evidence = Evidence(v.history)
-        pred = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1).tolist()
+        raw = self.ranks(torch.tensor([evidence.features()]))[0].softmax(-1)
+        joint = None
+        if self.joint is not None:
+            from junqi.search.joint import Joint
+
+            joint = Joint(evidence, raw, self.joint)
+        pred = joint.rows if joint else raw.tolist()
         if self.guarded:
             guard = Guard(v, evidence)
             breaches = set() if self.intercept else None
@@ -177,7 +189,7 @@ class Search:
             return prior
         sampler = Sampler(evidence, pred)
         rng = Random(crc32(str((v.board, v.history)).encode()))
-        guesses = [sampler.draw(rng) for _ in range(4)]
+        guesses = [sampler.draw(rng, joint) for _ in range(4)]
         if self.coverage:
             from junqi.search.coverage import screen
 
