@@ -68,7 +68,8 @@ def measure(folders, candidate, base, seed, samples, checks):
             openings.add(board)
             if x["events"] == y["events"]:
                 continue
-            info = divergence(x, y, candidate, base, "paired")
+            switch = "confirm" if candidate.search.confirm else "paired"
+            info = divergence(x, y, candidate, base, switch)
             v = decision(x, info["ply"] - 1)
             result = probe(base, v, info["moves"], rng, samples, checks)
             if result["original_risk"] != info["threats"]:
@@ -90,11 +91,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--candidate", type=Path, required=True)
     p.add_argument("--base", type=Path, required=True)
+    p.add_argument("--switch", choices=("paired", "confirm"), default="paired")
     p.add_argument("--seed", type=int, default=351512)
     p.add_argument("--samples", type=int, default=32)
     p.add_argument("--checks", type=int, default=512)
     p.add_argument("folders", nargs="+", type=Path)
     args = p.parse_args()
     torch.set_num_threads(1)
-    new, old = load_pair(args.candidate, args.base, "paired")
+    new, old = load_pair(args.candidate, args.base, args.switch)
     print(json.dumps(measure(args.folders, new, old, args.seed, args.samples, args.checks)))
