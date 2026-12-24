@@ -8,6 +8,7 @@ from statistics import mean
 
 from junqi.envs.game import bucket, replay
 from junqi.training.storage import records
+from scripts.strategy import archive_step
 from scripts.evolve import ARMS, SIZE, load
 
 
@@ -52,6 +53,8 @@ def verify(games, row):
 def audit(root, stop):
     config = json.loads((root / "config.json").read_text())
     archive = {}
+    strategy = config.get("strategy", False)
+    cuts = None
     totals = defaultdict(Counter)
     for generation in range(1, stop + 1):
         data = json.loads((root / f"g{generation:02}.json").read_text())
@@ -76,17 +79,37 @@ def audit(root, stop):
                 if games.read_bytes() != twin.read_bytes():
                     raise ValueError("first generation controls diverged")
             totals[arm].update(verify(records(games), row))
-            if arm == "evo":
+            if strategy:
+                i = row["index"]
+                parent = (
+                    f"init{i}.pt" if generation == 1 else f"{arm}/g{generation - 1:02}-{i:02}.pt"
+                )
+                if row["parent"] != parent:
+                    raise ValueError("broken primary lineage")
+                if arm == "evo" and generation > 1:
+                    league = {item["path"] for item in archive.values()}
+                    if row["donor"] not in league or row["history"] not in league:
+                        raise ValueError("outside strategy archive")
+                elif row["donor"] is not None:
+                    raise ValueError("unexpected transfer")
+            elif arm == "evo":
                 k = tuple(row["cell"])
                 if k not in archive or row["score"] > archive[k]["score"]:
                     archive[k] = row
+        if strategy:
+            extra = archive_step(root, rows, archive, cuts, config["seed"], generation)
+            cuts = extra["cuts"]
+            if any(data[k] != v for k, v in extra.items()):
+                raise ValueError("behavior mismatch")
         if list(archive.values()) != data["archive"]:
             raise ValueError("archive mismatch")
         for arm in ARMS:
             cohort = [r for r in rows if r["arm"] == arm]
             summary[arm] = dict(
                 totals[arm],
-                cells=len({tuple(r["cell"]) for r in cohort}),
+                cells=len(
+                    {tuple(data["cells"][r["path"]] if strategy else r["cell"]) for r in cohort}
+                ),
                 dev=mean(r["score"] for r in cohort),
             )
         print(
