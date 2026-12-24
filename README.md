@@ -28,6 +28,8 @@
 
 [024 和 024b](docs/TACTIC-024.md) 在相同公开棋谱下寻找一套能连续执行的攻旗或围堵方案。两轮离线换边测试都只有少量对局改变胜负，尚未确认优势。文档包含排长牺牲开路、漏看远端围堵和高估进攻的复盘。
 
+[025 布阵实验](docs/TACTIC-025.md)固定 004 对比六类阵型，并测量对手从历史布阵中能获得多少实战收益。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
