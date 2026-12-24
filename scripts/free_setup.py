@@ -41,7 +41,9 @@ class Setup(nn.Module):
         prev = F.pad(moves[:, :-1], (1, 0), value=30)
         used = F.one_hot(prev, 31).cumsum(1)[:, :, :30] > 0
         x = torch.cat([self.step(torch.arange(25)).expand(n, -1, -1), self.prev(prev)], -1)
-        return self.logits(self.gru(x)[0]).masked_fill(used | ~self.valid, -torch.inf)
+        return (self.logits(self.gru(x)[0]) + getattr(self, "preference", 0)).masked_fill(
+            used | ~self.valid, -torch.inf
+        )
 
     @torch.no_grad()
     def draw(self, n):
@@ -52,7 +54,10 @@ class Setup(nn.Module):
         for k in range(25):
             x = torch.cat([self.step.weight[k].expand(n, -1), self.prev(prev)], -1)
             output, hidden = self.gru(x[:, None], hidden)
-            logits = self.logits(output[:, 0]).masked_fill(used | ~self.valid[k], -torch.inf)
+            logits = (
+                self.logits(output[:, 0])
+                + (self.preference[k] if hasattr(self, "preference") else 0)
+            ).masked_fill(used | ~self.valid[k], -torch.inf)
             prev = torch.multinomial(logits.softmax(-1), 1).flatten()
             used[torch.arange(n), prev] = True
             moves.append(prev)
