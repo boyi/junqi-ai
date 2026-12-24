@@ -34,6 +34,8 @@
 
 [027 扩大训练](docs/TACTIC-027.md)在三个独立种子下调整旗位、雷位与炸弹布阵，加入历史对手，比较中期和末期权重，并单独检验短程搜索。
 
+[028 探索诊断](docs/TACTIC-028.md)比较逐枚布阵、工兵与炸弹换位，以及按公开轨迹调整炸弹使用的效果。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
