@@ -30,6 +30,8 @@
 
 [025 布阵实验](docs/TACTIC-025.md)固定 004 对比六类阵型，并测量对手从历史布阵中能获得多少实战收益。
 
+[026 联合训练](docs/TACTIC-026.md)用同一批自博弈训练布阵选择、暗子军衔预测和走棋，分别复测各模块的作用。实验权重通过专用脚本读取。
+
 ```sh
 cp experiments/014/fit/defended.pt junqi/web/tactic014.pt
 cp experiments/016/trap.pt junqi/web/tactic016.pt
