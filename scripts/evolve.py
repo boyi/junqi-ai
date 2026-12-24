@@ -16,6 +16,7 @@ from torch import nn
 from junqi.models.policy import Critic
 from junqi.training.games import Table, play
 from junqi.training.storage import save
+from scripts.strategy import archive_step, explore
 from scripts.free_setup import Setup
 from scripts.joint_play import Joint, result, update
 from scripts.scale_eval import read
@@ -119,7 +120,7 @@ def validate(actor, layout, base, opening, seed):
     return cell(halves), mean((result(t, i % 2) + 1) / 2 for i, t in enumerate(tables))
 
 
-def worker(job):
+def worker(job, strategy=False):
     root, base_path, arm, generation, index, seed, batches, parent, donor, peer, history = job
     dest = root / arm / f"g{generation:02}-{index:02}.pt"
     if dest.exists():
@@ -151,7 +152,7 @@ def worker(job):
 
     data = state(parent)
     if donor:
-        data = breed(data, state(donor), key)
+        data = (explore if strategy else breed)(data, state(donor), key)
     actor, layout, critic = unpack(data)
     base, opening, _ = read(base_path)
     peer_actor, peer_setup, _ = unpack(state(peer))
@@ -239,7 +240,7 @@ def next_parents(archive, generation, seed):
     return parents
 
 
-def run(base, initial, out, seed, workers, generations, batches):
+def run(base, initial, out, seed, workers, generations, batches, strategy=False):
     if batches < 4 or batches % 4 or generations < 1:
         raise ValueError("positive balanced generations required")
     torch.set_num_threads(1)
@@ -251,6 +252,8 @@ def run(base, initial, out, seed, workers, generations, batches):
         batches=batches,
         size=SIZE,
     )
+    if strategy:
+        cfg["strategy"] = True
     config = out / "config.json"
     if config.exists():
         if json.loads(config.read_text()) != cfg:
@@ -264,11 +267,12 @@ def run(base, initial, out, seed, workers, generations, batches):
     initial_paths = [f"init{i}.pt" for i in range(SIZE)]
     previous = {arm: initial_paths for arm in ARMS}
     history = {arm: [initial_paths] for arm in ARMS}
+    cuts = None
     archive = {}
     with ProcessPoolExecutor(workers) as executor:
         for g in range(1, generations + 1):
             jobs = []
-            evo = next_parents(archive, g, seed) if archive else None
+            evo = next_parents(archive, g, seed) if archive and not strategy else None
             for i in range(SIZE):
                 rng = Random(seed + g * 100 + i)
                 other = (i + rng.randrange(1, SIZE)) % SIZE
@@ -276,6 +280,11 @@ def run(base, initial, out, seed, workers, generations, batches):
                 slot = rng.randrange(SIZE)
                 for arm in ARMS:
                     parent, donor = evo[i] if evo and arm == "evo" else (previous[arm][i], None)
+                    opponent = history[arm][time][slot]
+                    if strategy and arm == "evo" and archive:
+                        league = list(archive.values())
+                        donor = rng.choice(league)["path"]
+                        opponent = rng.choice(league)["path"]
                     jobs.append(
                         (
                             out,
@@ -288,23 +297,28 @@ def run(base, initial, out, seed, workers, generations, batches):
                             parent,
                             donor,
                             previous[arm][other],
-                            history[arm][time][slot],
+                            opponent,
                         )
                     )
             rows = [
                 future.result()
-                for future in as_completed([executor.submit(worker, j) for j in jobs])
+                for future in as_completed([executor.submit(worker, j, strategy) for j in jobs])
             ]
             rows.sort(key=lambda r: (r["arm"], r["index"]))
             for arm in ARMS:
                 previous[arm] = [r["path"] for r in rows if r["arm"] == arm]
                 history[arm].append(previous[arm])
-            for r in rows:
-                if r["arm"] == "evo":
-                    k = tuple(r["cell"])
-                    if k not in archive or r["score"] > archive[k]["score"]:
-                        archive[k] = r
-            report = dict(rows=rows, archive=list(archive.values()))
+            extra = {}
+            if strategy:
+                extra = archive_step(out, rows, archive, cuts, seed, g)
+                cuts = extra["cuts"]
+            else:
+                for r in rows:
+                    if r["arm"] == "evo":
+                        k = tuple(r["cell"])
+                        if k not in archive or r["score"] > archive[k]["score"]:
+                            archive[k] = r
+            report = dict(rows=rows, archive=list(archive.values()), **extra)
             (out / f"g{g:02}.json").write_text(json.dumps(report, indent=2))
             print(
                 g,
@@ -322,4 +336,5 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, default=5)
     parser.add_argument("--generations", type=int, default=10)
     parser.add_argument("--batches", type=int, default=8)
+    parser.add_argument("--strategy", action="store_true")
     run(**vars(parser.parse_args()))
