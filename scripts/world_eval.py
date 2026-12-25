@@ -44,7 +44,7 @@ class Policy(Intervention):
         return prior
 
 
-def init(base, other, bomb, root):
+def init(base, other, bomb, root, previous=None):
     global players, layouts
     torch.set_num_threads(1)
     b, lb, _ = read(base)
@@ -56,6 +56,8 @@ def init(base, other, bomb, root):
         if role == "control":
             actor.search = Intervention(base, bomb)
             actor.search.threshold = 0.0
+        elif role == "single" and previous is not None:
+            actor.search = Policy(base, bomb, previous)
         else:
             actor.search = Policy(base, bomb, root / f"{role}.pt")
         players[role] = actor
@@ -63,7 +65,7 @@ def init(base, other, bomb, root):
 
 @torch.no_grad()
 def block(job):
-    out, i, seed = job
+    out, i, seed, previous = job
     rng = Random(seed + i)
 
     def sample(layout):
@@ -79,7 +81,8 @@ def block(job):
         boards.extend(tuple(a + b) for a, b in zip(own, other, strict=True))
         for role in ROLES:
             games = match(own, other, (role, opp), players)
-            append(out / f"{i:04}-{opp}-{role}.jsonl", games)
+            label = "previous" if previous and role == "single" else role
+            append(out / f"{i:04}-{opp}-{label}.jsonl", games)
             scores[opp, role] = [(1, 0, 0.5)[r["result"][0]] for r in games]
     return scores, boards
 
@@ -101,15 +104,21 @@ def summarize(rows, seed):
     return report
 
 
-def run(base, other, bomb, root, out, blocks, workers, seed):
+def run(base, other, bomb, root, out, blocks, workers, seed, previous=None):
     out.mkdir(parents=True, exist_ok=False)
     with ProcessPoolExecutor(
-        workers, initializer=init, initargs=(base, other, bomb, root)
+        workers, initializer=init, initargs=(base, other, bomb, root, previous)
     ) as executor:
-        rows = list(executor.map(block, [(out, i, seed) for i in range(blocks)]))
+        rows = list(
+            executor.map(block, [(out, i, seed, previous is not None) for i in range(blocks)])
+        )
     if len({b for _, boards in rows for b in boards}) != 32 * blocks:
         raise ValueError("duplicate opening")
     report = summarize(rows, seed)
+    if previous is not None:
+        report = {
+            g: {k.replace("single", "previous"): v for k, v in r.items()} for g, r in report.items()
+        }
     (out / "results.json").write_text(json.dumps(report, indent=2))
     print(report["ab"])
 
@@ -121,4 +130,5 @@ if __name__ == "__main__":
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--blocks", type=int, default=128)
     p.add_argument("--seed", type=int, default=433100)
+    p.add_argument("--previous", type=Path, help="Replace single with a previous calibrated model")
     run(**vars(p.parse_args()))
