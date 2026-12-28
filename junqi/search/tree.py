@@ -260,6 +260,9 @@ class Search:
         self.protect_contact = payload.get("protect_contact048", False)
         if type(self.protect_contact) is not bool or (self.protect_contact and self.contact is None):
             raise ValueError("contact protection requires 048")
+        self.stable_sampling = payload.get("stable050", False)
+        if type(self.stable_sampling) is not bool or (self.stable_sampling and self.contact is None):
+            raise ValueError("stable sampling requires 048")
         self.cover = None
         if "cover049" in payload:
             from junqi.models.cover import restore as restore_cover
@@ -267,6 +270,11 @@ class Search:
             if self.contact is None or self.protect_contact:
                 raise ValueError("cover requires unprotected 048")
             self.cover = restore_cover(payload["cover049"])
+        self.engineer = payload.get("engineer050", False)
+        if type(self.engineer) is not bool or (
+            self.engineer and (self.cover is None or not self.stable_sampling)
+        ):
+            raise ValueError("engineer recheck requires stable 049")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -344,7 +352,7 @@ class Search:
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
             return prior
-        evidence = Evidence(v.history)
+        evidence = Evidence(v.history, stable_sampling=self.stable_sampling)
         raw = self.distribution(evidence, v.history)
         joint = None
         if self.joint is not None:
@@ -444,7 +452,11 @@ class Search:
                     if self.cover is not None:
                         from junqi.search.cover import reconsider as check_cover
 
-                        return check_cover(actor, v, evidence, guard, pred, result)
+                        result = check_cover(actor, v, evidence, guard, pred, result)
+                if self.engineer:
+                    from junqi.search.clearance import reconsider as check_engineer
+
+                    return check_engineer(v, guard, evidence, pred, rows, self.posterior, result)
         return result
 
     def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
