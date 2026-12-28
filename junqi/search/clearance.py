@@ -74,3 +74,35 @@ def clearance_prior(v, guard, prior, risks, prediction, *, flag_route=False):
             for a in plans:
                 weights[a] = max(weights[a], priority)
     return weights
+
+
+def reconsider(v, guard, evidence, pred, revised, posterior, dist):
+    """Recheck the final assault after search, including unvisited engineers."""
+    from junqi.search.horizon import permit
+    from junqi.search.posterior import eligible, update
+
+    top = max(dist)
+    first = v.actions[dist.index(top)]
+    if dist.count(top) != 1 or not eligible(v, guard, first):
+        return dist
+    target = first[1]
+    engineers = [
+        m for m in v.actions if m[1] == target and v.board[m[0]] == 1
+    ]
+    if not engineers:
+        return dist
+    # Contact/cover can select a different assault after the earlier mine
+    # pass. Use the original rank predictions if no posterior was built.
+    if revised is pred:
+        revised = update(v, evidence, pred, posterior, require_breach=False)
+    # A stationary rear token's original row is its cell. Use the same
+    # threshold as clearance_prior, now with the joint mine posterior.
+    if revised[target][10] < 0.5:
+        return dist
+    for move in sorted(engineers):
+        if permit(v, guard, (first, move)):
+            result = list(dist)
+            i, j = map(v.actions.index, (first, move))
+            result[i], result[j] = result[j], result[i]
+            return result
+    return dist

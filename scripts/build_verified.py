@@ -35,6 +35,8 @@ def build(
     contact=None,
     protect_contact=False,
     cover=None,
+    stable=False,
+    engineer=False,
 ):
     data = source.read_bytes()
     if (
@@ -57,6 +59,14 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if type(stable) is not bool or (stable and contact is None):
+        raise ValueError("stable sampling requires 048")
+    if stable:
+        payload["stable050"] = True
+    if type(engineer) is not bool or (engineer and (cover is None or not stable)):
+        raise ValueError("engineer recheck requires stable 049")
+    if engineer:
+        payload["engineer050"] = True
     if cover is not None:
         from junqi.models.cover import restore as restore_cover
 
@@ -181,6 +191,7 @@ if __name__ == "__main__":
     parser.add_argument("--contact", type=Path)
     parser.add_argument("--protect-contact", action="store_true")
     parser.add_argument("--cover", type=Path)
+    parser.add_argument("--stable", action="store_true", help="round 048+ quota inputs")
     parser.add_argument("--keep-capture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mobility", type=Path)
@@ -188,4 +199,5 @@ if __name__ == "__main__":
     parser.add_argument("--balanced-probe", action="store_true")
     parser.add_argument("--minefield", type=Path)
     parser.add_argument("--share", type=float, default=0.6)
+    parser.add_argument("--engineer", action="store_true", help="recheck likely mine assaults")
     build(**vars(parser.parse_args()))

@@ -12,6 +12,10 @@ def weights(evidence, rows):
     support = token_support(evidence)
     if any(not 0 <= p <= 1 for row in rows for p in row):
         raise ValueError("invalid rank probability")
+    # Tiny CPU differences can change the entire randomized rounding path.
+    # Limit precision only at the quota input, never in tactical scoring.
+    if evidence.stable_sampling:
+        rows = [[round(p, 3) for p in row] for row in rows]
     return [
         [max(p, 1e-7) if r in support[t] else 0.0 for r, p in enumerate(row, 1)]
         for t, row in zip(ORIGINS, rows, strict=True)

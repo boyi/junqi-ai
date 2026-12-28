@@ -52,7 +52,8 @@ def turns(i, j, occupied):
 class Evidence:
     """Only consumes the moving player's canonical View.history."""
 
-    def __init__(self, history):
+    def __init__(self, history, *, stable_sampling=False):
+        self.stable_sampling = stable_sampling
         self.options = dict(INITIAL)
         self.at = {i: i for i in ORIGINS}
         self.steps = dict.fromkeys(ORIGINS, 0)
