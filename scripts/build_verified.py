@@ -37,6 +37,7 @@ def build(
     cover=None,
     stable=False,
     engineer=False,
+    leaf=None,
 ):
     data = source.read_bytes()
     if (
@@ -67,6 +68,13 @@ def build(
         raise ValueError("engineer recheck requires stable 049")
     if engineer:
         payload["engineer050"] = True
+    if leaf is not None:
+        from junqi.models.leaf import restore as restore_leaf
+
+        if cover is None or not stable or engineer:
+            raise ValueError("leaf evaluation requires the 050 control")
+        params = torch.load(leaf, map_location="cpu", weights_only=True)
+        payload["leaf051"] = restore_leaf(params).state_dict()
     if cover is not None:
         from junqi.models.cover import restore as restore_cover
 
@@ -200,4 +208,5 @@ if __name__ == "__main__":
     parser.add_argument("--minefield", type=Path)
     parser.add_argument("--share", type=float, default=0.6)
     parser.add_argument("--engineer", action="store_true", help="recheck likely mine assaults")
+    parser.add_argument("--leaf", type=Path, help="051 simulated leaf critic")
     build(**vars(parser.parse_args()))
