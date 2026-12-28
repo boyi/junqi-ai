@@ -12,7 +12,14 @@ from junqi.training.storage import save
 
 
 def build(
-    source, output, *, rescue=False, committed=False, material=None, strength=3.0
+    source,
+    output,
+    *,
+    rescue=False,
+    committed=False,
+    material=None,
+    strength=3.0,
+    closing=None,
 ):
     data = source.read_bytes()
     if (
@@ -29,6 +36,14 @@ def build(
         fitted = json.loads(material.read_text())["material"]
         payload["exchange037"] = values(fitted)[1:]
         payload["strength037"] = strength
+    if closing is not None:
+        if (
+            closing not in ("proof", "attempt", "compare")
+            or not committed
+            or material is None
+        ):
+            raise ValueError("closing requires --committed and --material")
+        payload["closing038"] = closing
     if committed:
         payload["commit036"] = True
     if rescue or committed:
@@ -44,8 +59,11 @@ if __name__ == "__main__":
         "--rescue", action="store_true", help="include 036 continuous defence"
     )
     parser.add_argument(
-        "--committed", action="store_true", help="verify the underlying policy would choose the threatened move"
+        "--committed",
+        action="store_true",
+        help="verify the underlying policy would choose the threatened move",
     )
     parser.add_argument("--material", type=Path, help="037 fitted material scores")
     parser.add_argument("--strength", type=float, default=3.0)
+    parser.add_argument("--closing", choices=("proof", "attempt", "compare"))
     build(**vars(parser.parse_args()))

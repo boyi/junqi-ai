@@ -45,6 +45,16 @@ fn forced_lines(
 }
 
 #[pyfunction]
+fn closing_lines(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    limit: usize,
+) -> PyResult<(usize, Vec<Action>)> {
+    forcing::encircle::lines(board, ranks, quiet, limit).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn defence_lines(
     board: Board,
     ranks: [u16; 60],
@@ -193,6 +203,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(closing_lines, m)?)?;
     m.add_function(wrap_pyfunction!(attack_support, m)?)?;
     m.add_function(wrap_pyfunction!(armies, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark, m)?)?;
