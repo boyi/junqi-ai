@@ -289,6 +289,8 @@ def test_recover_only_certified_repetition_keeps_batch_inputs_unchanged():
 def experimental_pair(tmp_path):
     if not (WEB / "tactic016.pt").exists():
         pytest.skip("optional 016 weights")
+    if not (WEB / "replies045.json").exists():
+        pytest.skip("optional 045 reply weights")
     out = tmp_path / "045.pt"
     options = {
         "committed": True,
@@ -303,7 +305,7 @@ def experimental_pair(tmp_path):
         out,
         **options,
         advantage=WEB / "advantage045.json",
-        replies=WEB / "replies045.pt",
+        replies=WEB / "replies045.json",
     )
     return root, load_actor(out)
 
@@ -391,3 +393,23 @@ def test_supplement_keeps_public_pair_fixed_and_excludes_overlapping_boards(tmp_
         append(tmp_path / f"{k}.jsonl", [row])
     with pytest.raises(ValueError, match="overlapping"):
         list(jobs(tmp_path, tmp_path))
+
+
+def test_export_preserves_every_reply_parameter(tmp_path):
+    from scripts.export_replies import export
+
+    torch.manual_seed(456)
+    original = Replies(Actor(informed=True).state_dict()).learned()
+    src, out = tmp_path / "train.pt", tmp_path / "weights.json"
+    torch.save({"weights": original}, src)
+    export(src, out)
+    values = json.loads(out.read_text())["weights"]
+    assert values.keys() == original.keys()
+    for name, x in original.items():
+        y = torch.tensor(values[name], dtype=torch.float32)
+        assert torch.equal(x.view(torch.int32), y.view(torch.int32))
+    with pytest.raises(FileExistsError):
+        export(src, out)
+    torch.save({"weights": {"bad": torch.tensor([float("nan")])}}, src)
+    with pytest.raises(ValueError):
+        export(src, tmp_path / "bad.json")

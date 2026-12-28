@@ -57,8 +57,14 @@ def build(
 
         if advantage is None:
             raise ValueError("distilled replies require paired advantage")
-        fitted = torch.load(replies, map_location="cpu", weights_only=True)
-        payload["replies045"] = restore(payload["actor"], fitted["weights"]).learned()
+        if replies.suffix == ".json":
+            raw = json.loads(replies.read_text())["weights"]
+            weights = {k: torch.tensor(v, dtype=torch.float32) for k, v in raw.items()}
+        else:
+            weights = torch.load(replies, map_location="cpu", weights_only=True)[
+                "weights"
+            ]
+        payload["replies045"] = restore(payload["actor"], weights).learned()
     if keep_capture:
         if advantage is None:
             raise ValueError("keeping a capture requires advantage")

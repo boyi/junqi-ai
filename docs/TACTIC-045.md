@@ -52,9 +52,9 @@
 
 在常规、网站各取前两批，每局取 045 的首着、中段和末着，共 384 个局面。只导出己方观察。两台机器上各自替换两套相容暗阵，行动分布在同台机器上完全一致，未检出三轮可避免败着。两台机器之间，044 的首选一致 360 次，045 一致 350 次。猜子计算的浮点差异可能改变抽样和后续搜索，跨平台复盘要同时记录环境。
 
-服务器保留 MKL_CBWR=AVX，在有其他评测任务时交替计时。044 决策中位数 47.6 毫秒、95 分位 81.5 毫秒。045 分别为 51.0 和 89.3 毫秒。未计浏览器与网络。服务器 Python 测试 415 项通过，另有两项也在 044 上单独复现。旧攻击测试中有一例抽样支持数从 14、28 变为 15、29。旧联合猜子测试中，同批相同输入的最大绝对差为 1.19 × 10⁻⁷，分开推断逐项相同。保留这两项测试。045 回归对两台机器的候选与完整应手分别核对，要求同一环境下的换边记录完全相同。
+服务器保留 MKL_CBWR=AVX，在有其他评测任务时交替计时。044 决策中位数 47.6 毫秒、95 分位 81.5 毫秒。045 分别为 51.0 和 89.3 毫秒。未计浏览器与网络。服务器 Python 测试 416 项通过，另有两项也在 044 上单独复现。旧攻击测试中有一例抽样支持数从 14、28 变为 15、29。旧联合猜子测试中，同批相同输入的最大绝对差为 1.19 × 10⁻⁷，分开推断逐项相同。保留这两项测试。045 回归对两台机器的候选与完整应手分别核对，要求同一环境下的换边记录完全相同。
 
-服务器另取 64 张未用于上述主赛的网站棋盘，每张四局，共 256 局。分别用原始 044 和只把 044 门槛改为 0 的对照，两次使用相同的布局和先手，结果单列。045 对原始 044 为 143 胜、26 和、87 负，得分率 60.94%，区间 55.66% 至 65.23%。对零门槛 044 为 128 胜、15 和、113 负，得分率 52.93%，区间 49.60% 至 56.25%。仅从这些结果无法证明新网络本身的优势。两组都使用与主赛相同的逐局暗阵替换和三轮防守检查。
+服务器另取 64 张未用于上述主赛的网站棋盘，每张四局，共 256 局。分别用原始 044 和只把 044 门槛改为 0 的对照，两次使用相同的布局和先手，结果单列。045 对原始 044 为 143 胜、26 和、87 负，得分率 60.94%，区间 55.66% 至 65.23%。对零门槛 044 为 128 胜、15 和、113 负，得分率 52.93%，区间 49.60% 至 56.25%。仅从这些结果无法证明新网络本身的优势。两组都使用与主赛相同的逐局暗阵替换和三轮防守检查，分别核对 11,383 和 10,743 次决策，未检出可避免的三轮败着。
 
 ## 从复盘检查候选与战术
 
@@ -112,7 +112,7 @@
 
 ## 复测
 
-用 Bash 在空输出目录运行。沿用 [044](TACTIC-044.md) 的可选 016、039、044 权重，027 的三组机器棋谱和 044 三组换边档案。可直接使用仓库中的 `replies045.pt` 与 `advantage045.json` 构建实验权重。下面同时演示重新训练。固定 PyTorch 2.5.1、单线程，跨平台浮点误差可能改变抽样和临界决策。
+用 Bash 在空输出目录运行。沿用 [044](TACTIC-044.md) 的可选 016、039、044 权重，027 的三组机器棋谱和 044 三组换边档案。可选的 `replies045.json` 与完整权重一样随复测包提供。JSON 只含应手网络新学到的参数，SHA-256 为 `99ad6db30ee7461731580a348d86ccc62ec8b8034e893dac2ec1eb01cfd4984a`。也可以从训练输出重新导出。固定 PyTorch 2.5.1、单线程，跨平台浮点误差可能改变抽样和临界决策。
 
 ```bash
 set -e
@@ -132,6 +132,8 @@ done
 python -m scripts.advantage_train "$d/base.pt" "$data/c/games.jsonl" "$d/c.jsonl" --check --limit 4096
 python -m scripts.distill_teacher "$d/base.pt" "$w/tactic039.pt" "$data" "$d"
 python -m scripts.fit_replies "$w/tactic039.pt" "$data" "$d" "$d/replies.pt"
+python -m scripts.export_replies "$d/replies.pt" "$d/replies045.json"
+cp "$d/replies045.json" "$w/replies045.json"
 for key in a b c
 do
   python -m scripts.distill_targets "$w/tactic039.pt" "$data/$key/games.jsonl" \
@@ -142,7 +144,7 @@ python -m scripts.distill_targets "$w/tactic039.pt" "$data/c/games.jsonl" \
 python -m scripts.distill_rollouts "$d/base.pt" "$d/replies.pt" "$data" "$d" "$d/ablations"
 cmp "$w/advantage045.json" "$d/ablations/both.json"
 "${build[@]}" "$d/student.pt" "${opts[@]}" \
-  --advantage "$d/ablations/both.json" --replies "$d/replies.pt"
+  --advantage "$d/ablations/both.json" --replies "$w/replies045.json"
 python -m scripts.distill_full "$d/base.pt" "$w/tactic039.pt" \
   "$data/c/games.jsonl" "$d/c.jsonl" > "$d/full.jsonl"
 python -m scripts.distill_report "$d" "$d/ablations" "$w/advantage044.json" "$d/full.jsonl"
