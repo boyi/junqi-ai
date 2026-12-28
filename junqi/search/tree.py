@@ -216,6 +216,22 @@ class Search:
             self.share = float(payload["share040"])
             if self.counter != 1 or self.joint is not None or not 0 < self.share < 1:
                 raise ValueError("minefield requires 039 and an interior share")
+        self.advantage = None
+        if "advantage044" in payload:
+            from junqi.search.advantage import model
+
+            if (
+                not self.extend
+                or self.joint is not None
+                or self.field
+                or "probe041" in payload
+                or "mobility043" in payload
+            ):
+                raise ValueError("advantage requires extended 039 alone")
+            self.advantage = model(payload["advantage044"], payload["margin044"])
+        self.keep_capture = bool(payload.get("keep_capture044", False))
+        if self.keep_capture and self.advantage is None:
+            raise ValueError("keeping a capture requires advantage")
         self.mobility = None
         if "mobility043" in payload:
             from junqi.search.mobility import load
@@ -350,7 +366,14 @@ class Search:
             from junqi.search.safety import correct
 
             result = correct(v, result, raw_prior, guard=guard, breaches=breaches)
-            return self._finalize(actor, v, guard, pred, raw_prior, result, allow_rescue)
+            result = self._finalize(actor, v, guard, pred, raw_prior, result, allow_rescue)
+            if self.advantage and allow_rescue:
+                from junqi.search.advantage import reconsider as compare_returns
+
+                result = compare_returns(
+                    actor, v, evidence, pred, guard, result, self.advantage,
+                    keep_capture=self.keep_capture,
+                )
         return result
 
     def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
