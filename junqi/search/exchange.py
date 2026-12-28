@@ -68,7 +68,7 @@ def exchange(board, guard, worlds, move, cost):
     return (sum(gains) - sum(risk)) / len(worlds)
 
 
-def adjust(ranked, cost, strength, v, evidence, pred, guard, counter=0.0):
+def adjust(ranked, cost, strength, v, evidence, pred, guard, counter=0.0, mobility=None):
     if (
         guard.forced
         or guard.danger
@@ -86,6 +86,10 @@ def adjust(ranked, cost, strength, v, evidence, pred, guard, counter=0.0):
         from junqi._engine import counterattacks
 
         scores = counterattacks(v.board, worlds, actions, cost)
+        if mobility is not None:
+            from junqi.search.mobility import adjust as mobilize
+
+            mobilize(ranked, v.board, worlds, actions, mobility)
         for m, (gain, local, full) in zip(actions, scores, strict=True):
             # One opponent turn: a capture elsewhere can replace a recapture,
             # but charging for both would systematically punish initiative.
