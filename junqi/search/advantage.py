@@ -93,9 +93,12 @@ def features(actor, v, ev, pred, dist, actions, tag=PROPOSAL):
     costs = counterattacks(v.board, worlds, actions, actor.search.material)
     for row, (gain, local, full) in zip(data, costs, strict=True):
         row[12:15] = [gain, local, full]
+    # Only the opponent reply and own follow-up have teacher labels.
+    # All later moves and every value estimate use the original networks.
+    replies = actor.search.replies
     for ply in range(1, 9):
         if ply > 1:
-            advance(actor, sims)
+            advance(replies if replies is not None and ply <= 3 else actor, sims)
         if ply in (1, 2, 4, 8):
             idx = {1: 15, 2: 16, 4: 17, 8: 18}[ply]
             for k, score in enumerate(values(actor, sims)):

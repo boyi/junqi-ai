@@ -51,7 +51,7 @@ def explain(v):
     coef, margin = actor.search.advantage
     checks = []
     for tag in (PROPOSAL, CHECK):
-        x = features(defender, v, ev, pred, dist, actions, tag)
+        x = features(actor, v, ev, pred, dist, actions, tag)
         if x is None:
             return start, None, checks
         gain = score(coef, x)
