@@ -60,10 +60,7 @@ def scattered_board(rng, red, black):
     return [-x for x in reversed(halves[1])] + halves[0]
 
 
-def batch(job):
-    index, out, seed, deep, mixed, scattered = job
-    rng = Random(seed + index)
-    tables = []
+def openings(rng, index, mixed, scattered):
     layouts = ("random", "advanced", "fortress", "screen", "flank", "center", "screen", "random")
     if mixed or scattered:
         # A balanced cross of the two 035 opening families. Keep the
@@ -71,7 +68,14 @@ def batch(job):
         layouts = ("reserve", "screen", "screen", "reserve") * 2
     for i in range(8):
         red, black = layouts[i], layouts[(i + index + 1) % len(layouts)]
-        board = scattered_board(rng, red, black) if scattered else deal(rng, "test", red, black)
+        yield scattered_board(rng, red, black) if scattered else deal(rng, "test", red, black)
+
+
+def batch(job):
+    index, out, seed, deep, mixed, scattered = job
+    rng = Random(seed + index)
+    tables = []
+    for board in openings(rng, index, mixed, scattered):
         for side in (0, 1):
             for first in (0, 1):
                 tables.append(

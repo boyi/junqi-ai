@@ -10,7 +10,7 @@ from junqi.search.probe import MARGIN, WIDTH, value, weights
 from junqi.training.storage import records
 
 
-def arrays(files):
+def arrays(files, label="score"):
     samples = [r for f in files for r in records(f)]
     boards = {b for r in samples for b in r["boards"]}
     if len(boards) != 2 * len(samples) or any(len(r["boards"]) != 2 for r in samples):
@@ -18,15 +18,16 @@ def arrays(files):
     x = np.asarray([s["x"] for s in samples], float)
     if x.shape != (len(samples), WIDTH) or not np.isfinite(x).all():
         raise ValueError("invalid probe features")
-    y = np.asarray([s["score"] for s in samples], float)
+    y = np.asarray([s[label] for s in samples], float)
     if y.shape != (len(samples), 4) or not np.isin(y, [0, 0.5, 1]).all():
         raise ValueError("expected two pairs of terminal scores")
     return x, y[:, 1::2] - y[:, ::2], boards
 
 
-def fit(files, check):
-    x, y, train = arrays(files)
-    a, b, test = arrays([check])
+def fit(files, check, *, quick=False):
+    label = "quick" if quick else "score"
+    x, y, train = arrays(files, label)
+    a, b, test = arrays([check], label)
     if train & test:
         raise ValueError("overlapping training and validation boards")
     penalty = np.eye(x.shape[1]) * 24
@@ -52,7 +53,8 @@ if __name__ == "__main__":
     p.add_argument("files", type=Path, nargs="+")
     p.add_argument("--check", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--quick", action="store_true", help="use the paired neural-only control")
     a = p.parse_args()
     a.output.write_text(
-        json.dumps(fit(a.files, a.check), indent=2, allow_nan=False) + "\n"
+        json.dumps(fit(a.files, a.check, quick=a.quick), indent=2, allow_nan=False) + "\n"
     )

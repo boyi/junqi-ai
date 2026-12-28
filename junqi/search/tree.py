@@ -343,23 +343,28 @@ class Search:
             from junqi.search.safety import correct
 
             result = correct(v, result, raw_prior, guard=guard, breaches=breaches)
-            if self.probe:
-                from junqi.search.probe import reconsider as test_probe
+            return self._finalize(actor, v, guard, pred, raw_prior, result, allow_rescue)
+        return result
 
-                result = test_probe(
-                    self.probe, v, guard, pred, raw_prior, result,
-                    balanced=self.balanced_probe,
-                )
-            if self.rescue and allow_rescue:
-                from junqi.search.rescue import defend
+    def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
+        """Only probe preferences and defence commitments vary after verification."""
+        if self.probe:
+            from junqi.search.probe import reconsider as test_probe
 
-                def baseline(old):
-                    return self.baseline_move(actor, old)
+            result = test_probe(
+                self.probe, v, guard, pred, raw_prior, result,
+                balanced=self.balanced_probe,
+            )
+        if self.rescue and allow_rescue:
+            from junqi.search.rescue import defend
 
-                result = defend(
-                    v, guard, result, raw_prior, baseline if self.committed else None,
-                    extend=self.extend,
-                )
+            def baseline(old):
+                return self.baseline_move(actor, old)
+
+            result = defend(
+                v, guard, result, raw_prior, baseline if self.committed else None,
+                extend=self.extend,
+            )
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
