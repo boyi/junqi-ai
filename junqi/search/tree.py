@@ -10,7 +10,7 @@ from junqi._engine import Game
 from junqi.envs.game import Memory, private_setup, rotate, view
 from junqi.models.policy import encode
 from junqi.search.endgame import endgame_prior
-from junqi.search.evidence import Evidence, ORIGINS
+from junqi.search.evidence import ORIGINS, Evidence
 from junqi.search.guard import Guard
 from junqi.search.networks import Ranks, Value
 from junqi.search.sampling import Sampler, opening
@@ -200,6 +200,13 @@ class Search:
             self.strength = float(payload["strength037"])
             if not 0 < self.strength <= 8:
                 raise ValueError("invalid exchange strength")
+        self.closing = payload.get("closing038")
+        if self.closing is not None and (
+            self.closing not in ("proof", "attempt", "compare")
+            or not self.committed
+            or self.material is None
+        ):
+            raise ValueError("closing search requires the 037 policy")
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -319,6 +326,10 @@ class Search:
                     return self.baseline_move(actor, old)
 
                 result = defend(v, guard, result, raw_prior, baseline if self.committed else None)
+                if self.closing is not None:
+                    from junqi.search.encircle import finish
+
+                    result = finish(v, result, guard, evidence, pred, self.closing)
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
