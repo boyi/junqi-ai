@@ -40,6 +40,9 @@ def build(
     leaf=None,
     formation=None,
     army=None,
+    conditional=False,
+    confirm_rear=False,
+    keep_mobile=False,
 ):
     data = source.read_bytes()
     if (
@@ -70,6 +73,18 @@ def build(
         raise ValueError("engineer recheck requires stable 049")
     if engineer:
         payload["engineer050"] = True
+    if type(conditional) is not bool or (conditional and army is None):
+        raise ValueError("conditional evaluation requires 053")
+    if type(confirm_rear) is not bool or (confirm_rear and not conditional):
+        raise ValueError("rear confirmation requires 054")
+    if type(keep_mobile) is not bool or (keep_mobile and army is None):
+        raise ValueError("mobility preservation requires 053")
+    if keep_mobile:
+        payload["keep_mobile054"] = True
+    if conditional:
+        payload["conditional054"] = True
+    if confirm_rear:
+        payload["confirm_rear054"] = True
     if army is not None:
         from junqi.models.army import Army
         from junqi.models.formation import restore_into
@@ -230,4 +245,13 @@ if __name__ == "__main__":
     parser.add_argument("--leaf", type=Path, help="051 simulated leaf critic")
     parser.add_argument("--formation", type=Path, help="052 joint rear formation model")
     parser.add_argument("--army", type=Path, help="053 joint full-army observations")
+    parser.add_argument(
+        "--conditional", action="store_true", help="054 stratified action values"
+    )
+    parser.add_argument(
+        "--confirm-rear", action="store_true", help="require three independent batches"
+    )
+    parser.add_argument(
+        "--keep-mobile", action="store_true", help="054H avoid non-flag HQ entries"
+    )
     build(**vars(parser.parse_args()))
