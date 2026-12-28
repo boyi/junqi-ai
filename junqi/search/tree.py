@@ -90,6 +90,37 @@ def evaluate(actor, sims, tree):
         sim.move(action)
 
 
+def estimates(search, sims):
+    """Score terminal boards exactly and live simulations from the root side."""
+    live = [sim for sim in sims if not sim.game.is_terminal()]
+    if not live:
+        values = iter(())
+    elif search.leaf is not None:
+        from junqi.models.leaf import GLOBAL, features
+
+        # Each leaf is a simulation from a sampled army and the same
+        # public prefix. The real opponent's setup is never an input.
+        x = [features(*s.game.get_global_state(), s.history) for s in live]
+        inputs = torch.tensor(x, dtype=torch.float32)
+        logits, _ = search.leaf(inputs)
+        # The two critics use the same perspective and terminal target.
+        # Pool their log odds, without pricing a casualty twice.
+        base = search.outcome(inputs[:, :, :GLOBAL])
+        values = iter(((base + logits) * 0.5).sigmoid().tolist())
+    else:
+        boards = []
+        for sim in live:
+            board, turn, _ = sim.game.get_global_state()
+            boards.append(board + [1 - 2 * turn])
+        values = iter(search.value(torch.tensor(boards)).sigmoid().tolist())
+    for sim in sims:
+        if sim.game.is_terminal():
+            value = (1 + sim.game.get_rewards()[0]) / 2
+        else:
+            value = next(values)
+        yield value
+
+
 class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
@@ -282,6 +313,13 @@ class Search:
             if self.cover is None or not self.stable_sampling or self.engineer:
                 raise ValueError("leaf evaluation requires the 050 control")
             self.leaf = restore_leaf(payload["leaf051"])
+        self.formation = None
+        if "formation052" in payload:
+            from junqi.models.formation import restore as restore_formation
+
+            if self.leaf is None:
+                raise ValueError("formation model requires the 051 leaf critic")
+            self.formation = restore_formation(payload["formation052"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -319,32 +357,7 @@ class Search:
             model.eval()
 
     def backup(self, sims):
-        live = [sim for sim in sims if not sim.game.is_terminal()]
-        if not live:
-            values = iter(())
-        elif self.leaf is not None:
-            from junqi.models.leaf import GLOBAL, features
-
-            # Each leaf is a simulation from a sampled army and the same
-            # public prefix. The real opponent's setup is never an input.
-            x = [features(*s.game.get_global_state(), s.history) for s in live]
-            inputs = torch.tensor(x, dtype=torch.float32)
-            logits, _ = self.leaf(inputs)
-            # The two critics use the same perspective and terminal target.
-            # Pool their log odds, without pricing a casualty twice.
-            base = self.outcome(inputs[:, :, :GLOBAL])
-            values = iter(((base + logits) * 0.5).sigmoid().tolist())
-        else:
-            boards = []
-            for sim in live:
-                board, turn, _ = sim.game.get_global_state()
-                boards.append(board + [1 - 2 * turn])
-            values = iter(self.value(torch.tensor(boards)).sigmoid().tolist())
-        for sim in sims:
-            if sim.game.is_terminal():
-                value = (1 + sim.game.get_rewards()[0]) / 2
-            else:
-                value = next(values)
+        for sim, value in zip(sims, estimates(self, sims), strict=True):
             for node, move in sim.path:
                 node.total[move] += value
 
@@ -475,6 +488,10 @@ class Search:
                         from junqi.search.cover import reconsider as check_cover
 
                         result = check_cover(actor, v, evidence, guard, pred, result)
+                if self.formation is not None:
+                    from junqi.search.rear import reconsider as check_rear
+
+                    return check_rear(actor, v, evidence, pred, guard, result, raw_prior)
                 if self.engineer:
                     from junqi.search.clearance import reconsider as check_engineer
 
