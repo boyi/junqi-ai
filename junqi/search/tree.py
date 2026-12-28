@@ -190,6 +190,16 @@ class Search:
         self.committed = payload.get("commit036", False)
         if type(self.committed) is not bool or (self.committed and not self.rescue):
             raise ValueError("defence commitments require 036")
+        self.material = None
+        if "exchange037" in payload:
+            from junqi.search.exchange import values
+
+            if not (self.verify and self.coverage):
+                raise ValueError("material exchange needs 035 search")
+            self.material = values(payload["exchange037"])
+            self.strength = float(payload["strength037"])
+            if not 0 < self.strength <= 8:
+                raise ValueError("invalid exchange strength")
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -342,6 +352,10 @@ class Search:
                 from junqi.search.returns import adjust
 
                 adjust(ranked, self.returns, self.exchange_odds, v, by_cell, guard, risks)
+            if self.material is not None:
+                from junqi.search.exchange import adjust as weigh_exchanges
+
+                weigh_exchanges(ranked, self.material, self.strength, v, evidence, pred, guard)
             choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
             weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}
         own = opening(v)

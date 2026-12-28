@@ -19,6 +19,7 @@ from junqi.search.sampling import supported
 from junqi.training.storage import records
 
 OPTIONAL = {
+    "TACTIC-037": Path(__file__).with_name("tactic037.pt"),
     "TACTIC-035": Path(__file__).with_name("tactic035.pt"),
     "TACTIC-020": Path(__file__).with_name("tactic020.pt"),
     "TACTIC-016": Path(__file__).with_name("tactic016.pt"),
@@ -79,7 +80,7 @@ class Match:
         self.side, self.first, self.opponent = side, first, opponent
         layouts = ["random", "random"]
         rng = SystemRandom()
-        if opponent == "TACTIC-035" and opponent in BUNDLED:
+        if opponent in ("TACTIC-035", "TACTIC-037") and opponent in BUNDLED:
             layouts[1 - side] = rng.choice(("screen", "reserve"))
         elif opponent in BUNDLED and opponent != "TACTIC-001":
             layouts[1 - side] = "screen"
