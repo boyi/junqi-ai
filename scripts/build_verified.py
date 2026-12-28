@@ -30,6 +30,7 @@ def build(
     advantage=None,
     keep_capture=False,
     replies=None,
+    posterior=None,
 ):
     data = source.read_bytes()
     if (
@@ -52,6 +53,14 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if posterior is not None:
+        from junqi.search.posterior import load
+
+        if replies is None:
+            raise ValueError("posterior requires distilled replies")
+        payload["posterior046"] = load(
+            json.loads(posterior.read_text())["weights"]
+        ).tolist()
     if replies is not None:
         from junqi.models.continuation import restore
 
@@ -138,6 +147,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--advantage", type=Path)
     parser.add_argument("--replies", type=Path)
+    parser.add_argument("--posterior", type=Path)
     parser.add_argument("--keep-capture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mobility", type=Path)

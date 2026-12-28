@@ -236,6 +236,13 @@ class Search:
             if self.advantage is None:
                 raise ValueError("distilled replies require paired advantage")
             self.replies = restore(payload["actor"], payload["replies045"])
+        self.posterior = None
+        if "posterior046" in payload:
+            from junqi.search.posterior import load
+
+            if self.replies is None:
+                raise ValueError("posterior requires distilled replies")
+            self.posterior = load(payload["posterior046"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -306,6 +313,9 @@ class Search:
 
     @torch.no_grad()
     def refine(self, actor, v, prior, *, allow_rescue=True):
+        return self._root(actor, v, prior, allow_rescue)
+
+    def _root(self, actor, v, prior, allow_rescue, revised=None):
         raw_prior = prior
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
@@ -318,6 +328,8 @@ class Search:
 
             joint = Joint(evidence, raw, self.joint)
         pred = joint.rows if joint else raw.tolist()
+        if revised is not None:
+            pred = revised
         guard = by_cell = risks = None
         if self.guarded:
             guard = Guard(v, evidence)
@@ -381,6 +393,16 @@ class Search:
                     actor, v, evidence, pred, guard, result, self.advantage,
                     keep_capture=self.keep_capture,
                 )
+        # First reproduce the incumbent decision, including pending defences.
+        # Re-evaluate at most once, preserving the original rescue baseline.
+        if self.posterior is not None and allow_rescue and revised is None:
+            from junqi.search.posterior import eligible, update
+
+            move = v.actions[result.index(max(result))]
+            if eligible(v, guard, move):
+                rows = update(v, evidence, pred, self.posterior)
+                if rows is not pred:
+                    return self._root(actor, v, raw_prior, allow_rescue, rows)
         return result
 
     def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
