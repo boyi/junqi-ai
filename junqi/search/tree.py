@@ -205,6 +205,17 @@ class Search:
             self.counter and (not self.committed or self.material is None)
         ):
             raise ValueError("counterattack estimate requires 037 and a fraction in [0, 1]")
+        self.extend = payload.get("extend040", False)
+        if type(self.extend) is not bool or (self.extend and self.counter != 1):
+            raise ValueError("extended defence requires 039")
+        self.field = None
+        if "field040" in payload:
+            from junqi.search.minefield import weights as field_weights
+
+            self.field = field_weights(payload["field040"])
+            self.share = float(payload["share040"])
+            if self.counter != 1 or self.joint is not None or not 0 < self.share < 1:
+                raise ValueError("minefield requires 039 and an interior share")
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -270,6 +281,11 @@ class Search:
         guard = by_cell = risks = None
         if self.guarded:
             guard = Guard(v, evidence)
+            if self.field:
+                from junqi.search.minefield import blend, relevant
+
+                if relevant(v, guard):
+                    pred = blend(evidence, pred, self.field, self.share)
             breaches = set() if self.intercept else None
             rows = dict(zip(ORIGINS, pred, strict=True))
             by_cell = {x: rows[t] for x, t in evidence.at.items()}
@@ -323,7 +339,10 @@ class Search:
                 def baseline(old):
                     return self.baseline_move(actor, old)
 
-                result = defend(v, guard, result, raw_prior, baseline if self.committed else None)
+                result = defend(
+                    v, guard, result, raw_prior, baseline if self.committed else None,
+                    extend=self.extend,
+                )
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):

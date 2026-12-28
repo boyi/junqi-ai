@@ -73,7 +73,7 @@ class Defence:
         return None
 
 
-def defend(v, guard, result, prior, baseline=None):
+def defend(v, guard, result, prior, baseline=None, *, extend=False):
     proof = Defence(v, guard)
     move = v.actions[result.index(max(result))]
     report = proof.alternatives(move, baseline)
@@ -82,11 +82,21 @@ def defend(v, guard, result, prior, baseline=None):
     depth, _, held = report
     if depth == 1:
         held = proof.check(sorted(held), 2, True) or held
-    allowed = prefer(held, guard.allowed)
-    allowed = prefer(allowed, guard.legal - guard.losses)
-    allowed = prefer(allowed, guard.legal - guard.hangs)
-    idx = max(
-        (i for i, m in enumerate(v.actions) if m in allowed),
-        key=lambda i: (result[i], prior[i]),
-    )
+
+    def best(candidates):
+        allowed = prefer(candidates, guard.allowed)
+        allowed = prefer(allowed, guard.legal - guard.losses)
+        allowed = prefer(allowed, guard.legal - guard.hangs)
+        return max(
+            (i for i, m in enumerate(v.actions) if m in allowed),
+            key=lambda i: (result[i], prior[i]),
+        )
+
+    idx = best(held)
+    # The replacement itself can still have a forcing loss on the third
+    # reply. Keep all earlier commitments, and require both certificates.
+    if extend and depth < 3 and proof.check([v.actions[idx]], 3, False):
+        longer = proof.check(sorted(held), 3, True)
+        if longer:
+            idx = best(longer)
     return [float(i == idx) for i in range(len(prior))]
