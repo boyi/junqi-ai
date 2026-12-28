@@ -329,6 +329,17 @@ class Search:
                 raise ValueError("army needs 051 without a second formation model")
             self.formation = restore_into(Army(), payload["army053"])
             self.habit = Habit()
+        self.conditional_rear = payload.get("conditional054", False)
+        if type(self.conditional_rear) is not bool or (
+            self.conditional_rear and "army053" not in payload
+        ):
+            raise ValueError("conditional evaluation requires 053")
+        self.confirm_rear = payload.get("confirm_rear054", False)
+        if type(self.confirm_rear) is not bool or (self.confirm_rear and not self.conditional_rear):
+            raise ValueError("rear confirmation requires 054")
+        self.keep_mobile = payload.get("keep_mobile054", False)
+        if type(self.keep_mobile) is not bool or (self.keep_mobile and "army053" not in payload):
+            raise ValueError("mobility preservation requires 053")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -389,7 +400,12 @@ class Search:
 
     @torch.no_grad()
     def refine(self, actor, v, prior, *, allow_rescue=True):
-        return self._root(actor, v, prior, allow_rescue)
+        result = self._root(actor, v, prior, allow_rescue)
+        if self.keep_mobile and allow_rescue:
+            from junqi.search.headquarters import reconsider
+
+            return reconsider(v, result, prior)
+        return result
 
     def _root(self, actor, v, prior, allow_rescue, revised=None):
         raw_prior = prior

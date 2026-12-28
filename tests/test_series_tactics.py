@@ -54,10 +54,11 @@ def test_local_exposure_warning_in_an_already_lost_position():
     assert proof.check(v.actions, 3, False) == set(v.actions)
 
 
-def test_final_policy_under_alternate_armies():
-    path = Path(__file__).parents[1] / "experiments/053.pt"
+@pytest.mark.parametrize("version", ["053", "054", "054C"])
+def test_final_policy_under_alternate_armies(version):
+    path = Path(__file__).parents[1] / f"experiments/{version}.pt"
     if not path.exists():
-        pytest.skip("optional 053 weights")
+        pytest.skip(f"optional {version} weights")
     torch.set_num_threads(1)
     model = load_actor(path)
     for row in CASES.values():

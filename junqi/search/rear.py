@@ -50,9 +50,10 @@ def proposals(v, first, guard, dist, prior):
     return None
 
 
-def armies(v, ev, pred, probs, target):
+def armies(v, ev, pred, probs, target, *, replica=0):
     """Stratify the systematic sample by mine status at the disputed cell."""
-    seed = crc32(str((v.board, v.history, "formation")).encode())
+    tag = ("formation", replica) if replica else "formation"
+    seed = crc32(str((v.board, v.history, tag)).encode())
     rng = Random(seed)
     sampler = Sampler(ev, [[round(x, 4) for x in row] for row in pred])
     ids = sorted(range(len(LAYOUTS)), key=lambda k: target in LAYOUTS[k][1:])
@@ -69,11 +70,11 @@ def armies(v, ev, pred, probs, target):
         yield initial
 
 
-def gains(actor, v, ev, pred, probs, actions):
+def gains(actor, v, ev, pred, probs, actions, *, replica=0):
     """Both actions share the same draws. Compare averages before selecting."""
     sims = []
     risk = 0
-    for initial in armies(v, ev, pred, probs, actions[0][1]):
+    for initial in armies(v, ev, pred, probs, actions[0][1], replica=replica):
         now = list(v.board)
         for cell, token in ev.at.items():
             now[cell] = initial[token]
@@ -109,14 +110,25 @@ def reconsider(actor, v, ev, pred, guard, dist, prior):
         # 052 always assumes a 50% chance of a fully protected flag.
         probs = distribution(actor.search.formation, v, ev) * (1 + 2 * SHIELD)
         probs /= probs.sum()
-    if float(probs @ MINES[:, first[1]].double()) < 0.4:
+    conditional = getattr(actor.search, "conditional_rear", False)
+    if not conditional and float(probs @ MINES[:, first[1]].double()) < 0.4:
         return dist
     other = proposals(v, first, guard, dist, prior)
     if other is None:
         return dist
-    delta = gains(actor, v, ev, pred, probs, (first, other))
-    if not delta or min(delta) <= 0 or sum(delta) <= 0.02:
-        return dist
+    if conditional:
+        from junqi.search.conditional import compare
+
+        # Keep 054 reproducible. The optional confirmation path costs extra
+        # only when the original batch would actually replace the move.
+        for replica in range(3 if getattr(actor.search, "confirm_rear", False) else 1):
+            band = compare(actor, v, ev, pred, probs, (first, other), replica=replica)
+            if not all(point.accept for point in band):
+                return dist
+    else:
+        delta = gains(actor, v, ev, pred, probs, (first, other))
+        if not delta or min(delta) <= 0 or sum(delta) <= 0.02:
+            return dist
     result = list(dist)
     a, b = map(v.actions.index, (first, other))
     result[a], result[b] = result[b], result[a]
