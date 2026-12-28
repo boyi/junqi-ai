@@ -7,14 +7,19 @@ from junqi.models.policy import encode, load_actor
 
 
 @torch.no_grad()
-def probabilities(actor, v):
+def neural_prior(actor, v):
     x = encode(
         [v],
         actor.encoder.history is not None,
         tactical=actor.prior is not None,
         informed=actor.informed,
     ).on(next(actor.parameters()).device)
-    prior = actor(x).softmax(1)[0].tolist()
+    return actor(x).softmax(1)[0].tolist()
+
+
+@torch.no_grad()
+def probabilities(actor, v):
+    prior = neural_prior(actor, v)
     return actor.search.refine(actor, v, prior) if hasattr(actor, "search") else prior
 
 

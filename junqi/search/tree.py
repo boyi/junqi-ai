@@ -184,6 +184,12 @@ class Search:
         self.endgame = payload["kind"] == "endgame"
         if type(self.verify) is not bool or (self.verify and not self.endgame):
             raise ValueError("final tactical checks require an endgame search")
+        self.rescue = payload.get("rescue036", False)
+        if type(self.rescue) is not bool or (self.rescue and not self.verify):
+            raise ValueError("continuous defence requires final tactical checks")
+        self.committed = payload.get("commit036", False)
+        if type(self.committed) is not bool or (self.committed and not self.rescue):
+            raise ValueError("defence commitments require 036")
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -226,7 +232,14 @@ class Search:
         return logits[0].softmax(-1)
 
     @torch.no_grad()
-    def refine(self, actor, v, prior):
+    def baseline_move(self, actor, v):
+        from junqi.agents.inference import neural_prior
+
+        weights = self.refine(actor, v, neural_prior(actor, v), allow_rescue=False)
+        return v.actions[weights.index(max(weights))]
+
+    @torch.no_grad()
+    def refine(self, actor, v, prior, *, allow_rescue=True):
         raw_prior = prior
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
@@ -288,7 +301,14 @@ class Search:
         if self.verify:
             from junqi.search.safety import correct
 
-            return correct(v, result, raw_prior, guard=guard, breaches=breaches)
+            result = correct(v, result, raw_prior, guard=guard, breaches=breaches)
+            if self.rescue and allow_rescue:
+                from junqi.search.rescue import defend
+
+                def baseline(old):
+                    return self.baseline_move(actor, old)
+
+                result = defend(v, guard, result, raw_prior, baseline if self.committed else None)
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):

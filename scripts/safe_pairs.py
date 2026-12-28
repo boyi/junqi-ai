@@ -40,10 +40,14 @@ def init(path, other):
 
 
 def batch(job):
-    index, out, seed, deep = job
+    index, out, seed, deep, mixed = job
     rng = Random(seed + index)
     tables = []
     layouts = ("random", "advanced", "fortress", "screen", "flank", "center", "screen", "random")
+    if mixed:
+        # A balanced cross of the two 035 opening families. Keep the
+        # original six-family experiment exactly reproducible by default.
+        layouts = ("reserve", "screen", "screen", "reserve") * 2
     for i in range(8):
         red, black = layouts[i], layouts[(i + index + 1) % len(layouts)]
         board = deal(rng, "test", red, black)
@@ -67,10 +71,10 @@ def batch(job):
     return scores, stats, [tuple(t.initial) for t in tables[::4]]
 
 
-def run(model, out, other, blocks, seed, workers, deep):
+def run(model, out, other, blocks, seed, workers, deep, mixed=False):
     out.mkdir(parents=True, exist_ok=False)
     with ProcessPoolExecutor(workers, initializer=init, initargs=(model, other)) as pool:
-        rows = list(pool.map(batch, [(i, out, seed, deep) for i in range(blocks)]))
+        rows = list(pool.map(batch, [(i, out, seed, deep, mixed) for i in range(blocks)]))
     if len({b for _, _, boards in rows for b in boards}) != 8 * blocks:
         raise ValueError("repeated opening")
     scores = [s for values, _, _ in rows for s in values]
@@ -93,4 +97,5 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=438000)
     p.add_argument("--workers", type=int, default=5)
     p.add_argument("--deep", action="store_true")
+    p.add_argument("--mixed", action="store_true", help="cross screen and reserve openings")
     run(**vars(p.parse_args()))
