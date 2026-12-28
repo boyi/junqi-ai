@@ -27,6 +27,8 @@ def build(
     balanced_probe=False,
     mobility=None,
     scale=1.5,
+    advantage=None,
+    keep_capture=False,
 ):
     data = source.read_bytes()
     if (
@@ -49,6 +51,19 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if keep_capture:
+        if advantage is None:
+            raise ValueError("keeping a capture requires advantage")
+        payload["keep_capture044"] = True
+    if advantage is not None:
+        from junqi.search.advantage import model
+
+        if not extend or any(v is not None for v in (mobility, probe, minefield)):
+            raise ValueError("advantage requires extended 039 alone")
+        fitted = json.loads(advantage.read_text())
+        payload["advantage044"], payload["margin044"] = model(
+            fitted["weights"], fitted["margin"]
+        )
     if mobility is not None:
         from junqi.search.mobility import load
 
@@ -107,6 +122,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--extend", action="store_true", help="recheck defensive substitutions"
     )
+    parser.add_argument("--advantage", type=Path)
+    parser.add_argument("--keep-capture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mobility", type=Path)
     parser.add_argument("--scale", type=float, default=1.5)

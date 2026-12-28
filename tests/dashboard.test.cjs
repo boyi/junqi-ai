@@ -133,7 +133,7 @@ test("008 stays available on older servers and consent applies to one game only"
 });
 
 test("experimental challengers are optional and the home page still prefers 016", async (t) => {
-  const models = ["TACTIC-039", "TACTIC-037", "TACTIC-035", "TACTIC-020", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
+  const models = ["TACTIC-044", "TACTIC-039", "TACTIC-037", "TACTIC-035", "TACTIC-020", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
   const home = await page(t, { models });
   assert.equal(home.initial.model, "TACTIC-016");
   assert.equal(home.el("invite").getAttribute("href"), "?challenge=016");
@@ -160,8 +160,12 @@ test("experimental challengers are optional and the home page still prefers 016"
   assert.equal(legacy.el("invite").getAttribute("href"), "?challenge=010");
   assert.equal(home.el("volunteer").checked, false);
   assert.equal(home.el("trial").hidden, false);
-  assert.equal(home.el("trial").getAttribute("href"), "?challenge=039");
-  assert.equal(home.el("trial").textContent, "挑战 039 · 随机先手");
+  assert.equal(home.el("trial").getAttribute("href"), "?challenge=044");
+  assert.equal(home.el("trial").textContent, "挑战 044 · 随机先手");
+  const previous039 = await page(t, { models: ["TACTIC-016", "TACTIC-039"], query: "?challenge=044" });
+  assert.equal(previous039.initial.model, "TACTIC-016");
+  assert.equal(previous039.el("trial").getAttribute("href"), "?challenge=039");
+  assert.equal(previous039.el("volunteer").checked, false);
   const previousTrial = await page(t, { models: ["TACTIC-016", "TACTIC-037"], query: "?challenge=039" });
   assert.equal(previousTrial.initial.model, "TACTIC-016");
   assert.equal(previousTrial.el("trial").getAttribute("href"), "?challenge=037");
@@ -172,7 +176,7 @@ test("experimental challengers are optional and the home page still prefers 016"
   assert.equal(oldTrial.el("volunteer").checked, false);
   const noTrial = await page(t, { models: ["TACTIC-016"] });
   assert.equal(noTrial.el("trial").hidden, true);
-  for (const version of ["039", "037", "035", "020", "016", "014", "012", "010", "008"]) {
+  for (const version of ["044", "039", "037", "035", "020", "016", "014", "012", "010", "008"]) {
     const { initial, el, requests, base, respond } = await page(t, {
       models,
       query: "?challenge=" + version + "&volunteer=true&participant=forged",
