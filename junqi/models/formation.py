@@ -101,7 +101,11 @@ def restore(state):
     ):
         raise TypeError("invalid formation model")
     net = Formation(static=state["token.0.weight"].shape == (16, STATIC))
-    if state.keys() != net.state_dict().keys():
+    return restore_into(net, state)
+
+
+def restore_into(net, state):
+    if not isinstance(state, dict) or state.keys() != net.state_dict().keys():
         raise ValueError("invalid formation keys")
     for name, param in net.state_dict().items():
         x = state[name]
@@ -118,8 +122,8 @@ def restore(state):
 
 
 @torch.no_grad()
-def distribution(model, v, ev):
+def distribution(model, v, ev, *, encode=features):
     valid = torch.zeros((1, len(LAYOUTS)), dtype=torch.bool)
     valid[0, list(layouts(domains(ev)))] = True
-    x = torch.tensor([features(v, ev)], dtype=torch.float32)
+    x = torch.tensor([encode(v, ev)], dtype=torch.float32)
     return model(x, valid)[0].double().softmax(0)
