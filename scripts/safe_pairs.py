@@ -4,6 +4,7 @@ import argparse
 import json
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from random import Random
 
@@ -60,7 +61,11 @@ def scattered_board(rng, red, black):
     return [-x for x in reversed(halves[1])] + halves[0]
 
 
-def openings(rng, index, mixed, scattered):
+def openings(rng, index, mixed, scattered, free=False):
+    if free:
+        for _ in range(8):
+            yield deal(rng, "test", "random", "random")
+        return
     layouts = ("random", "advanced", "fortress", "screen", "flank", "center", "screen", "random")
     if mixed or scattered:
         # A balanced cross of the two 035 opening families. Keep the
@@ -71,11 +76,11 @@ def openings(rng, index, mixed, scattered):
         yield scattered_board(rng, red, black) if scattered else deal(rng, "test", red, black)
 
 
-def batch(job):
+def batch(job, *, free=False):
     index, out, seed, deep, mixed, scattered = job
     rng = Random(seed + index)
     tables = []
-    for board in openings(rng, index, mixed, scattered):
+    for board in openings(rng, index, mixed, scattered, free):
         for side in (0, 1):
             for first in (0, 1):
                 tables.append(
@@ -96,10 +101,11 @@ def batch(job):
     return scores, stats, [tuple(t.initial) for t in tables[::4]]
 
 
-def run(model, out, other, blocks, seed, workers, deep, mixed=False, scattered=False):
+def run(model, out, other, blocks, seed, workers, deep, mixed=False, scattered=False, free=False):
     out.mkdir(parents=True, exist_ok=False)
     with ProcessPoolExecutor(workers, initializer=init, initargs=(model, other)) as pool:
-        rows = list(pool.map(batch, [(i, out, seed, deep, mixed, scattered) for i in range(blocks)]))
+        jobs = [(i, out, seed, deep, mixed, scattered) for i in range(blocks)]
+        rows = list(pool.map(partial(batch, free=free), jobs))
     if len({b for _, _, boards in rows for b in boards}) != 8 * blocks:
         raise ValueError("repeated opening")
     scores = [s for values, _, _ in rows for s in values]
@@ -125,4 +131,5 @@ if __name__ == "__main__":
     group = p.add_mutually_exclusive_group()
     group.add_argument("--scattered", action="store_true", help="cross openings with dispersed mines")
     group.add_argument("--mixed", action="store_true", help="cross screen and reserve openings")
+    group.add_argument("--free", action="store_true", help="use independent unmodified formations")
     run(**vars(p.parse_args()))
