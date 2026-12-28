@@ -32,11 +32,11 @@ def check(host, port, expect=None):
     assert "TACTIC-001" in catalog["models"]
     defended = (
         "TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-009",
-        "TACTIC-008", "TACTIC-007", "TACTIC-006", "TACTIC-020", "TACTIC-035",
+        "TACTIC-008", "TACTIC-007", "TACTIC-006", "TACTIC-020", "TACTIC-035", "TACTIC-037",
     )
     informed = (*defended, "TACTIC-005", "TACTIC-004")
     model = next(m for m in (*informed, "TACTIC-003", "TACTIC-001") if m in catalog["models"])
-    if expect in ("TACTIC-020", "TACTIC-035"):
+    if expect in ("TACTIC-020", "TACTIC-035", "TACTIC-037"):
         # Check opt-in challengers without changing the home preference.
         assert expect in catalog["models"]
         model = expect
@@ -76,5 +76,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
     parser.add_argument("port", type=int)
-    parser.add_argument("--expect", choices=("TACTIC-035", "TACTIC-020", "TACTIC-016", "TACTIC-014", "TACTIC-012"))
+    parser.add_argument("--expect", choices=("TACTIC-037", "TACTIC-035", "TACTIC-020", "TACTIC-016", "TACTIC-014", "TACTIC-012"))
     check(**vars(parser.parse_args()))

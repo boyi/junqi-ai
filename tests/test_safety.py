@@ -113,7 +113,9 @@ def test_short_winning_lines_are_not_discarded_by_search(key):
     assert depth == case["depth"] and line == [expected]
     assert choices(v) == {expected}
     assert tuple(case["old"]) not in line
-    for model, move in (("TACTIC-016", "old"), ("TACTIC-035", "winning")):
+    for model, move in (
+        ("TACTIC-016", "old"), ("TACTIC-035", "winning"), ("TACTIC-037", "winning")
+    ):
         if OPTIONAL[model].is_file():
             weights = probabilities(load_actor(OPTIONAL[model]), v)
             assert v.actions[weights.index(max(weights))] == tuple(case[move])
@@ -124,7 +126,7 @@ def test_trial_varies_only_ai_opening_and_does_not_change_016(monkeypatch):
 
     rng = Random(421)
     monkeypatch.setattr(service, "SystemRandom", lambda: rng)
-    for model in ("TACTIC-016", "TACTIC-035"):
+    for model in ("TACTIC-016", "TACTIC-035", "TACTIC-037"):
         monkeypatch.setitem(service.BUNDLED, model, OPTIONAL[model])
         for side in (0, 1):
             counts = set()
@@ -132,7 +134,7 @@ def test_trial_varies_only_ai_opening_and_does_not_change_016(monkeypatch):
                 b = service.Match(side, 1 - side, model).initial
                 half = b[30:] if side else [-x for x in b[:30][::-1]]
                 counts.add((half[:5].count(1), half[5:10].count(10)))
-            assert counts == ({(1, 1), (2, 2)} if model == "TACTIC-035" else {(2, 2)})
+            assert counts == ({(1, 1), (2, 2)} if model != "TACTIC-016" else {(2, 2)})
 
 
 def test_keep_officer_if_equally_short_win_avoids_known_mine():

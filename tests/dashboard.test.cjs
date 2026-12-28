@@ -132,8 +132,8 @@ test("008 stays available on older servers and consent applies to one game only"
   assert.equal(requests[0].data.volunteer, undefined);
 });
 
-test("020 is optional and the home page still prefers 016", async (t) => {
-  const models = ["TACTIC-035", "TACTIC-020", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
+test("experimental challengers are optional and the home page still prefers 016", async (t) => {
+  const models = ["TACTIC-037", "TACTIC-035", "TACTIC-020", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
   const home = await page(t, { models });
   assert.equal(home.initial.model, "TACTIC-016");
   assert.equal(home.el("invite").getAttribute("href"), "?challenge=016");
@@ -159,9 +159,16 @@ test("020 is optional and the home page still prefers 016", async (t) => {
   assert.equal(legacy.initial.model, "TACTIC-010");
   assert.equal(legacy.el("invite").getAttribute("href"), "?challenge=010");
   assert.equal(home.el("volunteer").checked, false);
-  assert.equal(home.el("trial035").hidden, false);
-  assert.equal(home.el("trial035").getAttribute("href"), "?challenge=035");
-  for (const version of ["035", "020", "016", "014", "012", "010", "008"]) {
+  assert.equal(home.el("trial").hidden, false);
+  assert.equal(home.el("trial").getAttribute("href"), "?challenge=037");
+  assert.equal(home.el("trial").textContent, "挑战 037 · 随机先手");
+  const oldTrial = await page(t, { models: ["TACTIC-016", "TACTIC-035"], query: "?challenge=037" });
+  assert.equal(oldTrial.initial.model, "TACTIC-016");
+  assert.equal(oldTrial.el("trial").getAttribute("href"), "?challenge=035");
+  assert.equal(oldTrial.el("volunteer").checked, false);
+  const noTrial = await page(t, { models: ["TACTIC-016"] });
+  assert.equal(noTrial.el("trial").hidden, true);
+  for (const version of ["037", "035", "020", "016", "014", "012", "010", "008"]) {
     const { initial, el, requests, base, respond } = await page(t, {
       models,
       query: "?challenge=" + version + "&volunteer=true&participant=forged",
@@ -170,6 +177,7 @@ test("020 is optional and the home page still prefers 016", async (t) => {
     assert.equal(initial.first, 1);
     assert.equal(initial.model, "TACTIC-" + version);
     assert.equal(el("challengeTitle").textContent, "挑战 " + version);
+    assert.equal(el("trial").hidden, true);
     assert.equal(el("challenge").hidden, false);
     assert.equal(el("volunteer").checked, false);
     const other = version === "010" ? "008" : "010";
