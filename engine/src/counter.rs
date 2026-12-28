@@ -138,13 +138,23 @@ pub fn estimates(
     actions: &[Action],
     cost: &Cost,
 ) -> Result<Vec<(f64, f64, f64)>, &'static str> {
-    if worlds.is_empty()
-        || worlds.len() > 128
-        || cost[0] != 0.0
+    if cost[0] != 0.0
         || cost[1..]
             .iter()
             .any(|x| !x.is_finite() || *x <= 0.0 || *x > 4.0)
     {
+        return Err("invalid material or batch");
+    }
+    validate(view, worlds, actions)?;
+    Ok(actions.iter().map(|&m| score(worlds, m, cost)).collect())
+}
+
+pub(super) fn validate(
+    view: Board,
+    worlds: &[Board],
+    actions: &[Action],
+) -> Result<(), &'static str> {
+    if worlds.is_empty() || worlds.len() > 128 {
         return Err("invalid material or batch");
     }
     for b in worlds {
@@ -164,5 +174,5 @@ pub fn estimates(
     }) {
         return Err("expected legal move outside HQ");
     }
-    Ok(actions.iter().map(|&m| score(worlds, m, cost)).collect())
+    Ok(())
 }

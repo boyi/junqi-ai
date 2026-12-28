@@ -10,6 +10,21 @@ fn player(p: usize) -> PyResult<usize> {
 }
 
 #[pyfunction]
+fn mobility_features(board: Board) -> PyResult<[mobility::Features; 2]> {
+    mobility::features(&board).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn mobility_changes(
+    view: Board,
+    worlds: Vec<Board>,
+    actions: Vec<Action>,
+    weights: mobility::Coefficients,
+) -> PyResult<Vec<f64>> {
+    mobility::changes(view, &worlds, &actions, &weights).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn counterattacks(
     view: Board,
     worlds: Vec<Board>,
@@ -197,6 +212,8 @@ impl Batch {
 fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Game>()?;
     m.add_class::<Batch>()?;
+    m.add_function(wrap_pyfunction!(mobility_features, m)?)?;
+    m.add_function(wrap_pyfunction!(mobility_changes, m)?)?;
     m.add_function(wrap_pyfunction!(formation, m)?)?;
     m.add_function(wrap_pyfunction!(moves, m)?)?;
     m.add_function(wrap_pyfunction!(raids, m)?)?;

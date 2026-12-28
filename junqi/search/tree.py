@@ -216,6 +216,13 @@ class Search:
             self.share = float(payload["share040"])
             if self.counter != 1 or self.joint is not None or not 0 < self.share < 1:
                 raise ValueError("minefield requires 039 and an interior share")
+        self.mobility = None
+        if "mobility043" in payload:
+            from junqi.search.mobility import load
+
+            if not self.extend or self.joint is not None or self.field or "probe041" in payload:
+                raise ValueError("mobility requires extended 039 without a probe or minefield")
+            self.mobility = load(payload["mobility043"], payload["scale043"])
         self.probe = None
         self.balanced_probe = payload.get("balanced041", False)
         if type(self.balanced_probe) is not bool or (self.balanced_probe and "probe041" not in payload):
@@ -402,7 +409,8 @@ class Search:
                 from junqi.search.exchange import adjust as weigh_exchanges
 
                 weigh_exchanges(
-                    ranked, self.material, self.strength, v, evidence, pred, guard, self.counter
+                    ranked, self.material, self.strength, v, evidence, pred, guard, self.counter,
+                    self.mobility,
                 )
             choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
             weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}

@@ -25,6 +25,8 @@ def build(
     extend=False,
     probe=None,
     balanced_probe=False,
+    mobility=None,
+    scale=1.5,
 ):
     data = source.read_bytes()
     if (
@@ -47,6 +49,16 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if mobility is not None:
+        from junqi.search.mobility import load
+
+        if not extend or minefield is not None or probe is not None:
+            raise ValueError(
+                "mobility requires extended 039 without a probe or minefield"
+            )
+        payload["mobility043"], payload["scale043"] = load(
+            json.loads(mobility.read_text())["weights"], scale
+        )
     if balanced_probe:
         if probe is None:
             raise ValueError("balanced probes require probe weights")
@@ -96,6 +108,8 @@ if __name__ == "__main__":
         "--extend", action="store_true", help="recheck defensive substitutions"
     )
     parser.add_argument("--probe", type=Path)
+    parser.add_argument("--mobility", type=Path)
+    parser.add_argument("--scale", type=float, default=1.5)
     parser.add_argument("--balanced-probe", action="store_true")
     parser.add_argument("--minefield", type=Path)
     parser.add_argument("--share", type=float, default=0.6)
