@@ -133,7 +133,7 @@ test("008 stays available on older servers and consent applies to one game only"
 });
 
 test("020 is optional and the home page still prefers 016", async (t) => {
-  const models = ["TACTIC-020", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
+  const models = ["TACTIC-035", "TACTIC-020", "TACTIC-008", "TACTIC-009", "TACTIC-010", "TACTIC-012", "TACTIC-014", "TACTIC-016", "rule"];
   const home = await page(t, { models });
   assert.equal(home.initial.model, "TACTIC-016");
   assert.equal(home.el("invite").getAttribute("href"), "?challenge=016");
@@ -159,7 +159,9 @@ test("020 is optional and the home page still prefers 016", async (t) => {
   assert.equal(legacy.initial.model, "TACTIC-010");
   assert.equal(legacy.el("invite").getAttribute("href"), "?challenge=010");
   assert.equal(home.el("volunteer").checked, false);
-  for (const version of ["020", "016", "014", "012", "010", "008"]) {
+  assert.equal(home.el("trial035").hidden, false);
+  assert.equal(home.el("trial035").getAttribute("href"), "?challenge=035");
+  for (const version of ["035", "020", "016", "014", "012", "010", "008"]) {
     const { initial, el, requests, base, respond } = await page(t, {
       models,
       query: "?challenge=" + version + "&volunteer=true&participant=forged",
