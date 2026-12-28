@@ -29,6 +29,7 @@ def build(
     scale=1.5,
     advantage=None,
     keep_capture=False,
+    replies=None,
 ):
     data = source.read_bytes()
     if (
@@ -51,6 +52,19 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if replies is not None:
+        from junqi.models.continuation import restore
+
+        if advantage is None:
+            raise ValueError("distilled replies require paired advantage")
+        if replies.suffix == ".json":
+            raw = json.loads(replies.read_text())["weights"]
+            weights = {k: torch.tensor(v, dtype=torch.float32) for k, v in raw.items()}
+        else:
+            weights = torch.load(replies, map_location="cpu", weights_only=True)[
+                "weights"
+            ]
+        payload["replies045"] = restore(payload["actor"], weights).learned()
     if keep_capture:
         if advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -123,6 +137,7 @@ if __name__ == "__main__":
         "--extend", action="store_true", help="recheck defensive substitutions"
     )
     parser.add_argument("--advantage", type=Path)
+    parser.add_argument("--replies", type=Path)
     parser.add_argument("--keep-capture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mobility", type=Path)

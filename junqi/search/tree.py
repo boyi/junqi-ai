@@ -229,6 +229,13 @@ class Search:
             ):
                 raise ValueError("advantage requires extended 039 alone")
             self.advantage = model(payload["advantage044"], payload["margin044"])
+        self.replies = None
+        if "replies045" in payload:
+            from junqi.models.continuation import restore
+
+            if self.advantage is None:
+                raise ValueError("distilled replies require paired advantage")
+            self.replies = restore(payload["actor"], payload["replies045"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")

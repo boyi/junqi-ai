@@ -117,6 +117,7 @@ def test_short_winning_lines_are_not_discarded_by_search(key):
         ("TACTIC-016", "old"), ("TACTIC-035", "winning"), ("TACTIC-037", "winning"),
         ("TACTIC-039", "winning"),
         ("TACTIC-044", "winning"),
+        ("TACTIC-045", "winning"),
     ):
         if OPTIONAL[model].is_file():
             weights = probabilities(load_actor(OPTIONAL[model]), v)
@@ -128,7 +129,7 @@ def test_trial_varies_only_ai_opening_and_does_not_change_016(monkeypatch):
 
     rng = Random(421)
     monkeypatch.setattr(service, "SystemRandom", lambda: rng)
-    for model in ("TACTIC-016", "TACTIC-035", "TACTIC-037", "TACTIC-039", "TACTIC-044"):
+    for model in ("TACTIC-016", "TACTIC-035", "TACTIC-037", "TACTIC-039", "TACTIC-044", "TACTIC-045"):
         monkeypatch.setitem(service.BUNDLED, model, OPTIONAL[model])
         for side in (0, 1):
             counts = set()
