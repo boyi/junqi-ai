@@ -64,6 +64,11 @@ static GRAPH: LazyLock<Graph> = LazyLock::new(|| {
     g
 });
 
+#[cfg(any(feature = "python", test))]
+pub(super) fn road(i: usize, j: usize) -> bool {
+    GRAPH.roads[i] & (1 << j) != 0
+}
+
 fn pop(bits: &mut u64) -> usize {
     let i = bits.trailing_zeros() as usize;
     *bits &= *bits - 1;
