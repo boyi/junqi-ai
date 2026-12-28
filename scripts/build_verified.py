@@ -23,6 +23,8 @@ def build(
     minefield=None,
     share=0.6,
     extend=False,
+    probe=None,
+    balanced_probe=False,
 ):
     data = source.read_bytes()
     if (
@@ -45,6 +47,16 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if balanced_probe:
+        if probe is None:
+            raise ValueError("balanced probes require probe weights")
+        payload["balanced041"] = True
+    if probe is not None:
+        from junqi.search.probe import weights as probe_weights
+
+        if counter != 1 or minefield is not None:
+            raise ValueError("probe requires the 039 rank predictions")
+        payload["probe041"] = probe_weights(json.loads(probe.read_text())["weights"])
     if extend:
         if counter != 1:
             raise ValueError("extended defence requires 039")
@@ -83,6 +95,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--extend", action="store_true", help="recheck defensive substitutions"
     )
+    parser.add_argument("--probe", type=Path)
+    parser.add_argument("--balanced-probe", action="store_true")
     parser.add_argument("--minefield", type=Path)
     parser.add_argument("--share", type=float, default=0.6)
     build(**vars(parser.parse_args()))

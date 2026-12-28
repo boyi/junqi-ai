@@ -216,6 +216,16 @@ class Search:
             self.share = float(payload["share040"])
             if self.counter != 1 or self.joint is not None or not 0 < self.share < 1:
                 raise ValueError("minefield requires 039 and an interior share")
+        self.probe = None
+        self.balanced_probe = payload.get("balanced041", False)
+        if type(self.balanced_probe) is not bool or (self.balanced_probe and "probe041" not in payload):
+            raise ValueError("balanced probes require probe weights")
+        if "probe041" in payload:
+            from junqi.search.probe import weights as probe_weights
+
+            if self.counter != 1 or self.field is not None or self.joint is not None:
+                raise ValueError("probe requires the 039 rank predictions")
+            self.probe = probe_weights(payload["probe041"])
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -333,6 +343,13 @@ class Search:
             from junqi.search.safety import correct
 
             result = correct(v, result, raw_prior, guard=guard, breaches=breaches)
+            if self.probe:
+                from junqi.search.probe import reconsider as test_probe
+
+                result = test_probe(
+                    self.probe, v, guard, pred, raw_prior, result,
+                    balanced=self.balanced_probe,
+                )
             if self.rescue and allow_rescue:
                 from junqi.search.rescue import defend
 
