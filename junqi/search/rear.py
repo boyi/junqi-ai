@@ -101,10 +101,14 @@ def reconsider(actor, v, ev, pred, guard, dist, prior):
     first = v.actions[dist.index(top)]
     if dist.count(top) != 1 or not eligible(v, guard, first):
         return dist
-    # Independent training halves used four equally likely shield sizes.
-    # Use one fixed 50% intact-shield prior for every opponent at deployment.
-    probs = distribution(actor.search.formation, v, ev) * (1 + 2 * SHIELD)
-    probs /= probs.sum()
+    if hasattr(actor.search, "habit"):
+        from junqi.search.habits import forecast
+
+        probs = forecast(actor.search.formation, v, ev, actor.search.habit)
+    else:
+        # 052 always assumes a 50% chance of a fully protected flag.
+        probs = distribution(actor.search.formation, v, ev) * (1 + 2 * SHIELD)
+        probs /= probs.sum()
     if float(probs @ MINES[:, first[1]].double()) < 0.4:
         return dist
     other = proposals(v, first, guard, dist, prior)

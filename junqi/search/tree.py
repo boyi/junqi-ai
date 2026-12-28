@@ -320,6 +320,15 @@ class Search:
             if self.leaf is None:
                 raise ValueError("formation model requires the 051 leaf critic")
             self.formation = restore_formation(payload["formation052"])
+        if "army053" in payload:
+            from junqi.models.army import Army
+            from junqi.models.formation import restore_into
+            from junqi.search.habits import Habit
+
+            if self.formation is not None or self.leaf is None:
+                raise ValueError("army needs 051 without a second formation model")
+            self.formation = restore_into(Army(), payload["army053"])
+            self.habit = Habit()
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
