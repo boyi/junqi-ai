@@ -34,6 +34,7 @@ def build(
     outcome=None,
     contact=None,
     protect_contact=False,
+    cover=None,
 ):
     data = source.read_bytes()
     if (
@@ -56,6 +57,13 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if cover is not None:
+        from junqi.models.cover import restore as restore_cover
+
+        if contact is None or protect_contact:
+            raise ValueError("cover requires unprotected 048")
+        params = torch.load(cover, map_location="cpu", weights_only=True)
+        payload["cover049"] = restore_cover(params).state_dict()
     if protect_contact:
         if contact is None:
             raise ValueError("contact protection requires 048")
@@ -172,6 +180,7 @@ if __name__ == "__main__":
     parser.add_argument("--outcome", type=Path)
     parser.add_argument("--contact", type=Path)
     parser.add_argument("--protect-contact", action="store_true")
+    parser.add_argument("--cover", type=Path)
     parser.add_argument("--keep-capture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mobility", type=Path)

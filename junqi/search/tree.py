@@ -260,6 +260,13 @@ class Search:
         self.protect_contact = payload.get("protect_contact048", False)
         if type(self.protect_contact) is not bool or (self.protect_contact and self.contact is None):
             raise ValueError("contact protection requires 048")
+        self.cover = None
+        if "cover049" in payload:
+            from junqi.models.cover import restore as restore_cover
+
+            if self.contact is None or self.protect_contact:
+                raise ValueError("cover requires unprotected 048")
+            self.cover = restore_cover(payload["cover049"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -433,7 +440,11 @@ class Search:
                 if self.contact is not None and rows is pred:
                     from junqi.search.contact import reconsider as check_contact
 
-                    return check_contact(actor, v, evidence, guard, pred, result)
+                    result = check_contact(actor, v, evidence, guard, pred, result)
+                    if self.cover is not None:
+                        from junqi.search.cover import reconsider as check_cover
+
+                        return check_cover(actor, v, evidence, guard, pred, result)
         return result
 
     def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
