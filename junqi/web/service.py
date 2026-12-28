@@ -19,6 +19,7 @@ from junqi.search.sampling import supported
 from junqi.training.storage import records
 
 OPTIONAL = {
+    "TACTIC-035": Path(__file__).with_name("tactic035.pt"),
     "TACTIC-020": Path(__file__).with_name("tactic020.pt"),
     "TACTIC-016": Path(__file__).with_name("tactic016.pt"),
     "TACTIC-014": Path(__file__).with_name("tactic014.pt"),
@@ -77,9 +78,12 @@ class Match:
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
         layouts = ["random", "random"]
-        if opponent in BUNDLED and opponent != "TACTIC-001":
+        rng = SystemRandom()
+        if opponent == "TACTIC-035" and opponent in BUNDLED:
+            layouts[1 - side] = rng.choice(("screen", "reserve"))
+        elif opponent in BUNDLED and opponent != "TACTIC-001":
             layouts[1 - side] = "screen"
-        self.initial = deal(SystemRandom(), "dev", *layouts)
+        self.initial = deal(rng, "dev", *layouts)
         self.game = Game(self.initial, first)
         self.events = []
         self.setup = True

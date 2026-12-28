@@ -28,7 +28,7 @@ LAYOUTS = (*TRAIN_LAYOUTS, "flank", "center", "screen")
 
 def arrange(half, layout, rng):
     """Rearrange only the owner's 30 cells, in canonical orientation."""
-    if layout not in LAYOUTS:
+    if layout not in (*LAYOUTS, "reserve"):
         raise ValueError("unknown formation")
     if layout == "random":
         return
@@ -79,7 +79,13 @@ def arrange(half, layout, rng):
         place(i, 10)
     for i, rank in enumerate(front):
         place(i, rank)
-    if layout == "screen":
+    if layout == "reserve":
+        # Keep one forward engineer and one supporting bomb. Move their partners
+        # behind the second row, trading with two lower officers outside HQs.
+        for i in (rng.choice([1, 3]), rng.choice(bombs)):
+            j = rng.choice([j for j in range(10, 25) if 2 <= half[j] <= 6])
+            half[i], half[j] = half[j], half[i]
+    if layout in ("screen", "reserve"):
         # Never imprison a senior officer or the last engineer in the other HQ.
         other = 54 - flag
         if half[other] in (1, 8, 9):

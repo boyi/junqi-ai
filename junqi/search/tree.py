@@ -180,7 +180,10 @@ class Search:
             self.reranker = MoveNet()
             self.reranker.load_state_dict(payload["reranker"])
             self.reranker.eval()
+        self.verify = payload.get("verify035", False)
         self.endgame = payload["kind"] == "endgame"
+        if type(self.verify) is not bool or (self.verify and not self.endgame):
+            raise ValueError("final tactical checks require an endgame search")
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -278,8 +281,14 @@ class Search:
         if self.forcing:
             from junqi.search.attack import rescore as attack
 
-            return attack(v, result, evidence, pred, guard, breaches,
-                          conditional=self.conditional, blockade=self.blockade)
+            result = attack(
+                v, result, evidence, pred, guard, breaches,
+                conditional=self.conditional, blockade=self.blockade,
+            )
+        if self.verify:
+            from junqi.search.safety import correct
+
+            return correct(v, result, raw_prior, guard=guard, breaches=breaches)
         return result
 
     def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
