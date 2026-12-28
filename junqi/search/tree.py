@@ -250,6 +250,16 @@ class Search:
             if self.posterior is None:
                 raise ValueError("outcome comparison requires the 046 posterior")
             self.outcome = restore_outcome(payload["outcome047"])
+        self.contact = None
+        if "contact048" in payload:
+            from junqi.models.contact import restore as restore_contact
+
+            if self.outcome is None or self.material is None:
+                raise ValueError("contact requires 047 with exchange values")
+            self.contact = restore_contact(payload["contact048"])
+        self.protect_contact = payload.get("protect_contact048", False)
+        if type(self.protect_contact) is not bool or (self.protect_contact and self.contact is None):
+            raise ValueError("contact protection requires 048")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -419,7 +429,11 @@ class Search:
             if self.outcome is not None:
                 from junqi.search.horizon import reconsider as compare_outcomes
 
-                return compare_outcomes(actor, v, evidence, guard, pred, rows, result, alternative)
+                result = compare_outcomes(actor, v, evidence, guard, pred, rows, result, alternative)
+                if self.contact is not None and rows is pred:
+                    from junqi.search.contact import reconsider as check_contact
+
+                    return check_contact(actor, v, evidence, guard, pred, result)
         return result
 
     def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
