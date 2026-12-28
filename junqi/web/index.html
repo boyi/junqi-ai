@@ -642,7 +642,9 @@
       }
       shownEvents = events;
     }
-    const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", "TACTIC-020", "TACTIC-035", "TACTIC-037"];
+    const trials = ["TACTIC-039", "TACTIC-037", "TACTIC-035"];
+    const experimental = ["TACTIC-020", ...trials];
+    const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", ...experimental];
     let trial = null;
     let challenge = null;
     function render(s) {
@@ -1030,14 +1032,14 @@
     api({ op: "catalog" })
       .then((data) => {
         names = data.pieces;
-        trial = ["TACTIC-037", "TACTIC-035"].find((m) => data.models.includes(m));
+        trial = trials.find((m) => data.models.includes(m));
         if (trial) {
           const version = trial.slice(-3);
           $("trial").textContent = "挑战 " + version + " · 随机先手";
           $("trial").setAttribute("href", "?challenge=" + version);
         }
         for (let m of data.models) {
-          const label = m === "rule" ? "规则 AI" : ["TACTIC-020", "TACTIC-035", "TACTIC-037"].includes(m) ? m + "（实验版）" : m;
+          const label = m === "rule" ? "规则 AI" : experimental.includes(m) ? m + "（实验版）" : m;
           $("model").add(new Option(label, m));
         }
         const preferred = [...challenges, "TACTIC-009", "TACTIC-007", "TACTIC-006", "TACTIC-005", "TACTIC-004", "TACTIC-003", "TACTIC-001"].find((id) =>

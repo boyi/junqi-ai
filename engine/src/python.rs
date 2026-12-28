@@ -10,6 +10,16 @@ fn player(p: usize) -> PyResult<usize> {
 }
 
 #[pyfunction]
+fn counterattacks(
+    view: Board,
+    worlds: Vec<Board>,
+    actions: Vec<Action>,
+    cost: [f64; 12],
+) -> PyResult<Vec<(f64, f64, f64)>> {
+    counter::estimates(view, &worlds, &actions, &cost).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn formation(red: u64, black: u64) -> Vec<i8> {
     layout([red, black]).to_vec()
 }
@@ -190,6 +200,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(formation, m)?)?;
     m.add_function(wrap_pyfunction!(moves, m)?)?;
     m.add_function(wrap_pyfunction!(raids, m)?)?;
+    m.add_function(wrap_pyfunction!(counterattacks, m)?)?;
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;

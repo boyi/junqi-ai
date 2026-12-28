@@ -10,7 +10,7 @@ from junqi._engine import Game
 from junqi.envs.game import Memory, private_setup, rotate, view
 from junqi.models.policy import encode
 from junqi.search.endgame import endgame_prior
-from junqi.search.evidence import Evidence, ORIGINS
+from junqi.search.evidence import ORIGINS, Evidence
 from junqi.search.guard import Guard
 from junqi.search.networks import Ranks, Value
 from junqi.search.sampling import Sampler, opening
@@ -200,6 +200,11 @@ class Search:
             self.strength = float(payload["strength037"])
             if not 0 < self.strength <= 8:
                 raise ValueError("invalid exchange strength")
+        self.counter = float(payload.get("counter039", 0))
+        if not 0 <= self.counter <= 1 or (
+            self.counter and (not self.committed or self.material is None)
+        ):
+            raise ValueError("counterattack estimate requires 037 and a fraction in [0, 1]")
         self.flag_route = self.endgame and payload.get("flag_route", False)
         self.clearance = self.endgame or payload["kind"] == "clearance"
         self.defended = self.clearance or payload["kind"] == "defended"
@@ -355,7 +360,9 @@ class Search:
             if self.material is not None:
                 from junqi.search.exchange import adjust as weigh_exchanges
 
-                weigh_exchanges(ranked, self.material, self.strength, v, evidence, pred, guard)
+                weigh_exchanges(
+                    ranked, self.material, self.strength, v, evidence, pred, guard, self.counter
+                )
             choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
             weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}
         own = opening(v)
