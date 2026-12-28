@@ -38,6 +38,7 @@ def build(
     stable=False,
     engineer=False,
     leaf=None,
+    formation=None,
 ):
     data = source.read_bytes()
     if (
@@ -68,6 +69,13 @@ def build(
         raise ValueError("engineer recheck requires stable 049")
     if engineer:
         payload["engineer050"] = True
+    if formation is not None:
+        from junqi.models.formation import restore as restore_formation
+
+        if leaf is None:
+            raise ValueError("formation model requires the 051 leaf critic")
+        params = torch.load(formation, map_location="cpu", weights_only=True)
+        payload["formation052"] = restore_formation(params).state_dict()
     if leaf is not None:
         from junqi.models.leaf import restore as restore_leaf
 
@@ -209,4 +217,5 @@ if __name__ == "__main__":
     parser.add_argument("--share", type=float, default=0.6)
     parser.add_argument("--engineer", action="store_true", help="recheck likely mine assaults")
     parser.add_argument("--leaf", type=Path, help="051 simulated leaf critic")
+    parser.add_argument("--formation", type=Path, help="052 joint rear formation model")
     build(**vars(parser.parse_args()))
