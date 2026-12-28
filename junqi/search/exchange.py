@@ -68,7 +68,7 @@ def exchange(board, guard, worlds, move, cost):
     return (sum(gains) - sum(risk)) / len(worlds)
 
 
-def adjust(ranked, cost, strength, v, evidence, pred, guard):
+def adjust(ranked, cost, strength, v, evidence, pred, guard, counter=0.0):
     if (
         guard.forced
         or guard.danger
@@ -76,10 +76,24 @@ def adjust(ranked, cost, strength, v, evidence, pred, guard):
         or min(mobile(v.board, 0), mobile(guard.possible, 1)) <= 2
     ):
         return
-    actions = [m for m in ranked if m[1] not in BASES and m[1] not in CAMPS]
+    actions = [
+        m for m in ranked if m[1] not in BASES and (counter or m[1] not in CAMPS)
+    ]
     if not actions:
         return
     worlds = list(sample(v, evidence, pred, tag="exchange", count=16))
+    if counter:
+        from junqi._engine import counterattacks
+
+        scores = counterattacks(v.board, worlds, actions, cost)
+        for m, (gain, local, full) in zip(actions, scores, strict=True):
+            # One opponent turn: a capture elsewhere can replace a recapture,
+            # but charging for both would systematically punish initiative.
+            penalty = (1 - counter) * min(0.0, gain - local) + counter * min(
+                0.0, gain - full
+            )
+            ranked[m] *= exp(strength * penalty)
+        return
     for m in actions:
         gain = exchange(v.board, guard, worlds, m, cost)
         ranked[m] *= exp(strength * min(0.0, gain))

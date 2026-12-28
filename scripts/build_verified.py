@@ -12,7 +12,14 @@ from junqi.training.storage import save
 
 
 def build(
-    source, output, *, rescue=False, committed=False, material=None, strength=3.0
+    source,
+    output,
+    *,
+    rescue=False,
+    committed=False,
+    material=None,
+    strength=3.0,
+    counter=0.0,
 ):
     data = source.read_bytes()
     if (
@@ -29,6 +36,12 @@ def build(
         fitted = json.loads(material.read_text())["material"]
         payload["exchange037"] = values(fitted)[1:]
         payload["strength037"] = strength
+    if counter:
+        if not 0 < counter <= 1 or material is None or not committed:
+            raise ValueError(
+                "counter requires committed material and a fraction in (0, 1]"
+            )
+        payload["counter039"] = counter
     if committed:
         payload["commit036"] = True
     if rescue or committed:
@@ -44,8 +57,13 @@ if __name__ == "__main__":
         "--rescue", action="store_true", help="include 036 continuous defence"
     )
     parser.add_argument(
-        "--committed", action="store_true", help="verify the underlying policy would choose the threatened move"
+        "--committed",
+        action="store_true",
+        help="verify the underlying policy would choose the threatened move",
     )
     parser.add_argument("--material", type=Path, help="037 fitted material scores")
     parser.add_argument("--strength", type=float, default=3.0)
+    parser.add_argument(
+        "--counter", type=float, default=0.0, help="fraction of global response risk"
+    )
     build(**vars(parser.parse_args()))

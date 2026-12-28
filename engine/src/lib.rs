@@ -1,6 +1,8 @@
 #[cfg(any(feature = "python", test))]
 mod balance;
 mod board;
+#[cfg(feature = "python")]
+mod counter;
 #[cfg(any(feature = "python", test))]
 mod forcing;
 #[cfg(any(feature = "python", test))]
