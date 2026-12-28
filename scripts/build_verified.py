@@ -31,6 +31,7 @@ def build(
     keep_capture=False,
     replies=None,
     posterior=None,
+    outcome=None,
 ):
     data = source.read_bytes()
     if (
@@ -53,6 +54,13 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if outcome is not None:
+        from junqi.models.outcome import restore as restore_outcome
+
+        if posterior is None:
+            raise ValueError("outcome comparison requires the 046 posterior")
+        params = torch.load(outcome, map_location="cpu", weights_only=True)
+        payload["outcome047"] = restore_outcome(params).state_dict()
     if posterior is not None:
         from junqi.search.posterior import load
 
@@ -148,6 +156,7 @@ if __name__ == "__main__":
     parser.add_argument("--advantage", type=Path)
     parser.add_argument("--replies", type=Path)
     parser.add_argument("--posterior", type=Path)
+    parser.add_argument("--outcome", type=Path)
     parser.add_argument("--keep-capture", action="store_true")
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--mobility", type=Path)

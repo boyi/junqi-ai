@@ -243,6 +243,13 @@ class Search:
             if self.replies is None:
                 raise ValueError("posterior requires distilled replies")
             self.posterior = load(payload["posterior046"])
+        self.outcome = None
+        if "outcome047" in payload:
+            from junqi.models.outcome import restore as restore_outcome
+
+            if self.posterior is None:
+                raise ValueError("outcome comparison requires the 046 posterior")
+            self.outcome = restore_outcome(payload["outcome047"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -399,10 +406,20 @@ class Search:
             from junqi.search.posterior import eligible, update
 
             move = v.actions[result.index(max(result))]
+            rows, alternative = pred, None
             if eligible(v, guard, move):
-                rows = update(v, evidence, pred, self.posterior)
+                rows = update(
+                    v, evidence, pred, self.posterior, require_breach=self.outcome is None
+                )
                 if rows is not pred:
-                    return self._root(actor, v, raw_prior, allow_rescue, rows)
+                    proposal = self._root(actor, v, raw_prior, allow_rescue, rows)
+                    if self.outcome is None:
+                        return proposal
+                    alternative = v.actions[proposal.index(max(proposal))]
+            if self.outcome is not None:
+                from junqi.search.horizon import reconsider as compare_outcomes
+
+                return compare_outcomes(actor, v, evidence, guard, pred, rows, result, alternative)
         return result
 
     def _finalize(self, actor, v, guard, pred, raw_prior, result, allow_rescue):
