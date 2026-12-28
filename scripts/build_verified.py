@@ -20,6 +20,9 @@ def build(
     material=None,
     strength=3.0,
     counter=0.0,
+    minefield=None,
+    share=0.6,
+    extend=False,
 ):
     data = source.read_bytes()
     if (
@@ -42,6 +45,17 @@ def build(
                 "counter requires committed material and a fraction in (0, 1]"
             )
         payload["counter039"] = counter
+    if extend:
+        if counter != 1:
+            raise ValueError("extended defence requires 039")
+        payload["extend040"] = True
+    if minefield is not None:
+        from junqi.search.minefield import weights
+
+        if counter != 1 or not 0 < share < 1:
+            raise ValueError("minefield needs 039 and a share between zero and one")
+        payload["field040"] = weights(json.loads(minefield.read_text())["weights"])
+        payload["share040"] = share
     if committed:
         payload["commit036"] = True
     if rescue or committed:
@@ -66,4 +80,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--counter", type=float, default=0.0, help="fraction of global response risk"
     )
+    parser.add_argument(
+        "--extend", action="store_true", help="recheck defensive substitutions"
+    )
+    parser.add_argument("--minefield", type=Path)
+    parser.add_argument("--share", type=float, default=0.6)
     build(**vars(parser.parse_args()))

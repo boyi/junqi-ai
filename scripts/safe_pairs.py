@@ -10,7 +10,7 @@ from random import Random
 import torch
 
 from junqi.audit_tactics import inspect_game
-from junqi.envs.game import deal, replay
+from junqi.envs.game import arrange, bucket, deal, replay
 from junqi.models.policy import load_actor
 from junqi.training.games import Table, play
 from junqi.training.storage import append
@@ -39,18 +39,39 @@ def init(path, other):
     actors = {"new": new, "old": old}
 
 
+def scattered_board(rng, red, black):
+    """Stress test the same opening families with 0, 1 or 2 protected flag entrances."""
+    from junqi._engine import formation
+
+    halves = []
+    for layout in (red, black):
+        n = rng.randint(1, 3)
+        while True:
+            half = formation(rng.getrandbits(64), 0)[30:]
+            arrange(half, layout, rng)
+            f = half.index(12)
+            shield = (f - 1, f + 1, f - 5)
+            spare = sorted(set(range(20, 30)) - set(shield) - {26, 28})
+            for i, j in zip(rng.sample(shield, n), rng.sample(spare, n), strict=True):
+                half[i], half[j] = half[j], half[i]
+            if bucket(half) == 9:
+                halves.append(half)
+                break
+    return [-x for x in reversed(halves[1])] + halves[0]
+
+
 def batch(job):
-    index, out, seed, deep, mixed = job
+    index, out, seed, deep, mixed, scattered = job
     rng = Random(seed + index)
     tables = []
     layouts = ("random", "advanced", "fortress", "screen", "flank", "center", "screen", "random")
-    if mixed:
+    if mixed or scattered:
         # A balanced cross of the two 035 opening families. Keep the
         # original six-family experiment exactly reproducible by default.
         layouts = ("reserve", "screen", "screen", "reserve") * 2
     for i in range(8):
         red, black = layouts[i], layouts[(i + index + 1) % len(layouts)]
-        board = deal(rng, "test", red, black)
+        board = scattered_board(rng, red, black) if scattered else deal(rng, "test", red, black)
         for side in (0, 1):
             for first in (0, 1):
                 tables.append(
@@ -71,10 +92,10 @@ def batch(job):
     return scores, stats, [tuple(t.initial) for t in tables[::4]]
 
 
-def run(model, out, other, blocks, seed, workers, deep, mixed=False):
+def run(model, out, other, blocks, seed, workers, deep, mixed=False, scattered=False):
     out.mkdir(parents=True, exist_ok=False)
     with ProcessPoolExecutor(workers, initializer=init, initargs=(model, other)) as pool:
-        rows = list(pool.map(batch, [(i, out, seed, deep, mixed) for i in range(blocks)]))
+        rows = list(pool.map(batch, [(i, out, seed, deep, mixed, scattered) for i in range(blocks)]))
     if len({b for _, _, boards in rows for b in boards}) != 8 * blocks:
         raise ValueError("repeated opening")
     scores = [s for values, _, _ in rows for s in values]
@@ -97,5 +118,7 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=438000)
     p.add_argument("--workers", type=int, default=5)
     p.add_argument("--deep", action="store_true")
-    p.add_argument("--mixed", action="store_true", help="cross screen and reserve openings")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--scattered", action="store_true", help="cross openings with dispersed mines")
+    group.add_argument("--mixed", action="store_true", help="cross screen and reserve openings")
     run(**vars(p.parse_args()))
