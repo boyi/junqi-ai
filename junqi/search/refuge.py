@@ -13,7 +13,8 @@ DRAWS = 16
 FOLLOW = ("follow", "guarded", "tie")
 RESERVE = ("reserve", *FOLLOW)
 JOINT = ("joint", *RESERVE)
-MODES = ("common", "immediate", "separate", *JOINT)
+INITIATIVE = ("floor", "late", "initiative", "calibrated")
+MODES = ("common", "immediate", "separate", *JOINT, *INITIATIVE)
 
 
 def eligible(v, move, mode="common"):
@@ -192,6 +193,10 @@ def next_plan(search, actor, v, move, prior):
 
 
 def reconsider(search, v, result, prior, *, actor=None):
+    if search.refuge in INITIATIVE:
+        from junqi.search.initiative import reconsider as raid
+
+        return raid(search, actor, v, result, prior)
     move = v.actions[result.index(max(result))]
     plan = next_plan(search, actor, v, move, prior)
     if not plan or not plan["selected"]:
