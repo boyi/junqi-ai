@@ -5,26 +5,12 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
-from junqi._engine import moves
-
 from junqi.search.access import offers
-from junqi.search.guard import after
+from junqi.search.clearance_plan import delays
 from junqi.search.timing import TimingSearch
 from junqi.training.storage import append
 from scripts import timing_trial
 from scripts.deadline_pairs import inputs
-
-
-def delays(board, known, old, stage):
-    """An attack next turn is valuable even if the opponent can try to stop it."""
-    flags = {j for j, ranks in known.items() if ranks == {12}}
-    if not flags:
-        return False
-
-    def attack(m):
-        return any(j in flags for _, j in moves(after(list(board), *m), 0))
-
-    return attack(old) and not attack(stage)
 
 
 class FlagTimingSearch(TimingSearch):

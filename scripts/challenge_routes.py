@@ -1,4 +1,4 @@
-"""Loopback-only, opt-in evaluation of the frozen 061, 082Q and 083 actors."""
+"""Loopback-only, opt-in evaluation of the 061, 082Q, 083 and optional 084 actors."""
 
 import argparse
 import json
@@ -17,16 +17,24 @@ from scripts.search_arena import identical
 from scripts.timing_trial import checkpoint
 
 
-def trials(root):
+def trials(root, *, include_084=False):
     base, q = players(root)
     path = root / "083.pt"
     if not identical(load(path), checkpoint(root)):
         raise ValueError("expected matching 083 weights")
-    return {
+    models = {
         "TACTIC-061": (root / "061.pt", base),
         "TACTIC-082Q": (root / "082.pt", q),
         "TACTIC-083": (path, load_actor(path)),
     }
+    if include_084:
+        from scripts.clearance_trial import checkpoint as clearance_checkpoint
+
+        path = root / "084.pt"
+        if not identical(load(path), clearance_checkpoint(root)):
+            raise ValueError("expected matching 084 weights")
+        models["TACTIC-084"] = path, load_actor(path)
+    return models
 
 
 def totals(models):
@@ -44,7 +52,8 @@ def serve(models, port):
             pass
 
     with HTTPServer(("127.0.0.1", port), Challenge) as server:
-        print(f"http://127.0.0.1:{server.server_port}/?challenge=082Q", flush=True)
+        code = "084" if "TACTIC-084" in models else "082Q"
+        print(f"http://127.0.0.1:{server.server_port}/?challenge={code}", flush=True)
         server.serve_forever()
 
 
@@ -53,9 +62,10 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=Path("experiments"))
     parser.add_argument("--port", type=int, default=8830)
     parser.add_argument("--summary", action="store_true")
+    parser.add_argument("--include-084", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
-    current = trials(args.root.resolve())
+    current = trials(args.root.resolve(), include_084=args.include_084)
     if args.summary:
         print(json.dumps(list(totals(current)), ensure_ascii=False))
     else:

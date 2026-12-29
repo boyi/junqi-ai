@@ -195,7 +195,11 @@ def load_actor(path, device="cpu"):
     search = payload["kind"] in ("search", "guarded", "defended", "clearance", "endgame")
     actor = networks("informed" if search else payload["kind"])[0].to(device)
     actor.load_state_dict(payload["actor"])
-    if "reaction083" in payload:
+    if "clearance084" in payload:
+        from junqi.search.clearance_plan import ClearanceSearch
+
+        actor.search = ClearanceSearch(payload)
+    elif "reaction083" in payload:
         from junqi.search.timing import TimingSearch
 
         actor.search = TimingSearch(payload)
