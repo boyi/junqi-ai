@@ -357,6 +357,14 @@ class Search:
             self.camp_route and (self.contest is None or positive)
         ):
             raise ValueError("camp route requires the 055 control")
+        self.last_exit = payload.get("last_exit057")
+        if "last_exit057" in payload and (
+            self.last_exit not in ("exact", "cautious", "forced")
+            or not self.keep_mobile
+            or self.conditional_rear
+            or self.contest is not None
+        ):
+            raise ValueError("last-exit check requires the 054H control")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -418,6 +426,10 @@ class Search:
     @torch.no_grad()
     def refine(self, actor, v, prior, *, allow_rescue=True):
         result = self.before_route(actor, v, prior, allow_rescue)
+        if self.last_exit and allow_rescue:
+            from junqi.search.blockade import reconsider
+
+            return reconsider(v, result, prior, self.last_exit)
         if self.camp_route and allow_rescue:
             from junqi.search.route import reconsider
 
