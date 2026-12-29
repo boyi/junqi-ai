@@ -47,6 +47,10 @@ def setup(base, candidate, direct, reference):
         k: load_actor(v)
         for k, v in {"base": base, "candidate": candidate, "direct": direct}.items()
     }
+    saved = references(reference)
+
+
+def references(reference):
     saved = {}
     if reference is not None:
         for path in sorted(reference.glob("*/*.jsonl")):
@@ -56,9 +60,10 @@ def setup(base, candidate, direct, reference):
                 if key in saved or r["players"] != ["base", "base"]:
                     raise ValueError("invalid reference")
                 saved[key] = r
+    return saved
 
 
-def swaps(item, models, reference):
+def swaps(item, models, reference, duels=DUELS):
     offset, board = item
 
     @lru_cache(maxsize=4096)
@@ -100,7 +105,7 @@ def swaps(item, models, reference):
 
     return {
         tag: [single(name, side, first) for side in (0, 1) for first in (0, 1)]
-        for tag, (name, _) in DUELS.items()
+        for tag, (name, _) in duels.items()
     }
 
 

@@ -439,6 +439,23 @@ class Search:
             )
         elif "direct062" in payload:
             raise ValueError("direct comparison requires commitment")
+        self.contrast = None
+        if "contrast063" in payload:
+            from junqi.models.contrast import ContrastValue
+            from junqi.models.formation import restore_into
+
+            if (
+                self.engagement is None
+                or self.recheck_entry
+                or self.commitment is not None
+            ):
+                raise ValueError("contrast value requires an unmodified 061")
+            self.contrast = restore_into(ContrastValue(), payload["contrast063"])
+        self.confirm_contrast = payload.get("confirm063", False)
+        if "confirm063" in payload and (
+            self.confirm_contrast is not True or self.contrast is None
+        ):
+            raise ValueError("confirmation requires a contrast model")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -513,6 +530,10 @@ class Search:
                     if needs_recheck(v, result):
                         return reference(self).refine(actor, v, prior)
                 result = pursuit(self, actor, v, result)
+                if self.contrast is not None:
+                    from junqi.search.contrast import reconsider as pair
+
+                    return pair(actor, v, result, prior)
                 if self.commitment is not None:
                     from junqi.search.commitment import reconsider as commit
 
