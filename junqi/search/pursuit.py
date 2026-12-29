@@ -62,7 +62,7 @@ def continue_games(actor, sims):
         s.move(v.actions[idx])
 
 
-def compare(actor, v, ev, actions, pred, tag):
+def outcomes(actor, v, ev, actions, pred, tag):
     try:
         samples = assignments(v, ev, pred, tag=tag, count=16)
     except ArithmeticError:
@@ -82,8 +82,15 @@ def compare(actor, v, ev, actions, pred, tag):
         if ply in (4, 8):
             values = list(estimates(actor.search, sims))
             delta = [y - x for x, y in zip(values[::2], values[1::2], strict=True)]
-            margins.append(sum(delta) / len(delta))
-    return margins
+            margins.append(delta)
+    return samples, margins
+
+
+def compare(actor, v, ev, actions, pred, tag):
+    result = outcomes(actor, v, ev, actions, pred, tag)
+    if result is None:
+        return None
+    return [sum(delta) / len(delta) for delta in result[1]]
 
 
 @torch.no_grad()
@@ -170,6 +177,13 @@ def prefer_attack(search, actor, v, plan):
 
 
 def reconsider(search, actor, v, scores):
+    if search.arsenal is not None:
+        from junqi.search.arsenal import recommend
+
+        candidate = recommend(search, actor, v, scores, ablate=search.ablate_arsenal)
+        if candidate and candidate["use"]:
+            return [float(m == candidate["moves"][1]) for m in v.actions]
+        return scores
     plan = propose(search.pursuit, v, scores)
     if plan and prefer_attack(search, actor, v, plan):
         return [float(m == plan["moves"][1]) for m in v.actions]

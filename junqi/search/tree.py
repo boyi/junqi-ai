@@ -400,6 +400,19 @@ class Search:
             self.pursuit is None or payload["clear059"] is not True
         ):
             raise ValueError("clear approach requires pursuit")
+        self.arsenal = None
+        if "arsenal060" in payload:
+            from junqi.models.arsenal import Arsenal
+            from junqi.models.formation import restore_into
+
+            if self.pursuit is None or not self.follow_raid or self.clear_raid:
+                raise ValueError("arsenal requires unmodified 059 rollouts")
+            self.arsenal = restore_into(Arsenal(), payload["arsenal060"])
+        self.ablate_arsenal = payload.get("product060", False)
+        if "product060" in payload and (
+            self.arsenal is None or self.ablate_arsenal is not True
+        ):
+            raise ValueError("product control requires arsenal")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
