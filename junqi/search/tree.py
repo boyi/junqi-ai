@@ -642,9 +642,10 @@ class Search:
         ):
             raise ValueError("loss floor requires secure draws")
         self.swing = None
-        if "swing079" in payload:
-            from junqi.models.swing import restore as restore_swing
-
+        self.preference = None
+        if "swing079" in payload or "preference080" in payload:
+            if "swing079" in payload and "preference080" in payload:
+                raise ValueError("choose one paired search model")
             if self.engagement is None or self.pursuit is None or self.recheck_entry or any(
                 option is not None for option in (
                     self.commitment, self.contrast, self.threats, self.staging,
@@ -653,7 +654,24 @@ class Search:
                 )
             ):
                 raise ValueError("paired search requires the 061 control")
-            self.swing = restore_swing(payload["swing079"])
+            if "preference080" in payload:
+                from junqi.models.preference import restore as restore_preference
+
+                self.preference = restore_preference(payload["preference080"])
+            else:
+                from junqi.models.swing import restore as restore_swing
+
+                self.swing = restore_swing(payload["swing079"])
+        self.preserve_draw = payload.get("preserve_draw080", False)
+        if "preserve_draw080" in payload and (
+            self.preserve_draw is not True or self.preference is None
+        ):
+            raise ValueError("sealed flag protection requires the preference model")
+        self.protect_retreat = payload.get("protect_retreat080", False)
+        if "protect_retreat080" in payload and (
+            self.protect_retreat is not True or not self.preserve_draw
+        ):
+            raise ValueError("retreat protection requires the sealed flag model")
         self.confirm_draw = payload.get("confirm_draw079", False)
         if "confirm_draw079" in payload and (
             self.confirm_draw is not True or self.swing is None
@@ -757,6 +775,19 @@ class Search:
                     from junqi.search.commitment import reconsider as commit
 
                     return commit(actor, v, result, prior)
+                if self.preference is not None:
+                    from junqi.search.preference import reconsider as prefer
+
+                    proposal = prefer(self, v, result, prior)
+                    if self.preserve_draw:
+                        from junqi.search.sealed_flag import preserve
+
+                        proposal = preserve(v, result, proposal)
+                    if self.protect_retreat:
+                        from junqi.search.retreat import reconsider as retreat
+
+                        return retreat(v, result, proposal)
+                    return proposal
                 if self.swing is not None:
                     from junqi.search.swing import reconsider as compare
 
