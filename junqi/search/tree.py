@@ -596,6 +596,23 @@ class Search:
             self.resample is not True or self.afterstate is None or not self.coverage
         ):
             raise ValueError("root resampling requires a 075 critic and coverage")
+        self.shield = None
+        self.shield_prior = payload.get("shield_prior077", False)
+        if "shield077" in payload:
+            from junqi.models.shield import restore as restore_shield
+
+            if self.engagement is None or self.recheck_entry or any(
+                option is not None for option in (
+                    self.commitment, self.contrast, self.threats, self.staging,
+                    self.shelter, self.refuge, self.afterstate, self.joint, self.field,
+                )
+            ):
+                raise ValueError("shield search requires the 061 control")
+            self.shield = restore_shield(payload["shield077"])
+        if "shield_prior077" in payload and (
+            self.shield is None or self.shield_prior is not True
+        ):
+            raise ValueError("prior control requires the 077 model")
         self.mobility = None
         if "mobility043" in payload:
             from junqi.search.mobility import load
@@ -734,6 +751,10 @@ class Search:
             from junqi.search.joint import Joint
 
             joint = Joint(evidence, raw, self.joint)
+        elif self.shield is not None and allow_rescue and revised is None and not substitute:
+            from junqi.search.shield import propose
+
+            joint = propose(self.shield, v, evidence, raw, prior_only=self.shield_prior)
         pred = joint.rows if joint else raw.tolist()
         if revised is not None:
             pred = revised
