@@ -613,6 +613,34 @@ class Search:
             self.shield is None or self.shield_prior is not True
         ):
             raise ValueError("prior control requires the 077 model")
+        self.conversion = None
+        self.conversion_prior = payload.get("conversion_prior078", False)
+        if "conversion078" in payload:
+            from junqi.models.conversion import restore as restore_conversion
+
+            if self.engagement is None or self.pursuit is None or self.recheck_entry or any(
+                option is not None for option in (
+                    self.commitment, self.contrast, self.threats, self.staging,
+                    self.shelter, self.refuge, self.afterstate, self.joint, self.field,
+                    self.shield,
+                )
+            ):
+                raise ValueError("deadline search requires the 061 control")
+            self.conversion = restore_conversion(payload["conversion078"])
+        if "conversion_prior078" in payload and (
+            self.conversion is None or self.conversion_prior is not True
+        ):
+            raise ValueError("prior control requires the 078 model")
+        self.secure_draw = payload.get("secure_draw078", False)
+        if "secure_draw078" in payload and (
+            self.secure_draw is not True or self.conversion is None or self.conversion_prior
+        ):
+            raise ValueError("secure draws require the full 078 model")
+        self.loss_floor = payload.get("loss_floor078", False)
+        if "loss_floor078" in payload and (
+            self.loss_floor is not True or not self.secure_draw
+        ):
+            raise ValueError("loss floor requires secure draws")
         self.mobility = None
         if "mobility043" in payload:
             from junqi.search.mobility import load
@@ -711,6 +739,15 @@ class Search:
                     from junqi.search.commitment import reconsider as commit
 
                     return commit(actor, v, result, prior)
+                if self.conversion is not None and v.quiet >= 68:
+                    if self.loss_floor:
+                        from junqi.search.loss_floor import reconsider as deadline
+                    elif self.secure_draw:
+                        from junqi.search.secure_draw import reconsider as deadline
+                    else:
+                        from junqi.search.deadline import reconsider as deadline
+
+                    return deadline(self, v, result, prior)
                 return result
             return result
         if self.last_exit and allow_rescue:
