@@ -54,6 +54,11 @@ def rollout(actor, v, moves, *, tag="paired063", full_through=1):
         or not all(m in v.actions for m in moves)
     ):
         raise ValueError("expected two distinct legal actions")
+    recapture = getattr(actor.search, "recapture", None)
+    if recapture is not None:
+        from junqi.models.recapture import combine, simulate
+
+        return combine(*simulate(actor, v, moves, tag), recapture[0])
     sims = []
     rows = []
     for source, b in worlds(actor.search, v, tag=tag):

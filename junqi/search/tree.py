@@ -504,6 +504,13 @@ class Search:
             if "tempo065" not in payload or payload["tempo065"]["augmented"]:
                 raise ValueError("bounded value requires the 065S reply policy")
             self.contrast = restore_bounds(self.contrast, payload["bounds066"])
+        self.recapture = None
+        if "recapture067" in payload:
+            from junqi.models.recapture import restore as restore_recapture
+
+            if payload.get("bounds066", {}).get("mode") != "mixture":
+                raise ValueError("recapture requires the learned 066 value")
+            self.recapture = restore_recapture(payload["recapture067"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
