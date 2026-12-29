@@ -456,6 +456,26 @@ class Search:
             self.confirm_contrast is not True or self.contrast is None
         ):
             raise ValueError("confirmation requires a contrast model")
+        self.entry_replies = None
+        if "entry_replies064" in payload:
+            from junqi.models.entry_replies import restore as restore_entry_replies
+
+            if self.contrast is None or self.confirm_contrast:
+                raise ValueError(
+                    "entry replies require the original paired value model"
+                )
+            self.entry_replies = restore_entry_replies(payload["entry_replies064"])
+        self.entry_leaf_check = False
+        if "entry_evidence064" in payload:
+            mode = payload["entry_evidence064"]
+            if (
+                mode not in ("ranks", "leaf")
+                or self.entry_replies is None
+                or self.entry_replies.local
+            ):
+                raise ValueError("entry evidence requires the route-aware model")
+            self.entry_replies.exact = True
+            self.entry_leaf_check = mode == "leaf"
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")

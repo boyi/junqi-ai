@@ -29,6 +29,11 @@ def evaluate(actor, v, original, prior=None):
     gain, battle = actor.search.contrast(x[None])
     use = gain.item() > MIN_GAIN
     checks = []
+    if use and getattr(actor.search, "entry_leaf_check", False):
+        # Require the final unweighted estimates to support
+        # the direction of the trained, multi-horizon correction.
+        checks = [(x[:, -1] - x[:, -2]).mean().item()]
+        use = checks[0] > MIN_GAIN
     if use and actor.search.confirm_contrast:
         try:
             extra = rollout(actor, v, plan["moves"], tag="confirm063")
