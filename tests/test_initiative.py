@@ -21,7 +21,15 @@ FILES = Path(__file__).parent
 
 
 def example(turn):
-    return observe(json.loads((FILES / "initiative_cases.json").read_text())[str(turn)])
+    row = json.loads((FILES / "initiative_cases.json").read_text())[str(turn)]
+    # Each public event stores from, to, result and optional flag reveals.
+    # The side follows from the first player and the turn number.
+    assert len(row["events"]) == turn - 1
+    row["events"] = [
+        [row["first"] ^ (t % 2), *action, *([-1, -1] if len(action) == 3 else [])]
+        for t, action in enumerate(row["events"])
+    ]
+    return observe(row)
 
 
 @pytest.fixture(scope="module")
