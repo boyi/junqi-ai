@@ -221,9 +221,11 @@ test("rematch flips initiative with a fresh setup and fresh consent, even after 
       models: ["TACTIC-016", "rule"], query: "?challenge=016", draw,
     });
     assert(el("rematch").hidden);
-    el("volunteer").checked = true;
-    el("begin").click();
+    assert(!el("join").hidden);
+    assert(el("study").hidden);
+    el("join").click();
     assert.equal(requests[0].data.volunteer, true);
+    assert.match(requests[0].data.participant, /^[0-9a-f]{32}$/);
     await respond("begin", {
       ...base, setup: false, result: [1, "flag"], opening: base.cells,
       events: [[1, 51, 56, 4, -1, -1]],
@@ -410,5 +412,61 @@ test("finished match plays from setup, with flag reveal and a separate omniscien
   assert.equal(el("title").textContent, "黑方获胜");
   assert.equal(el("history").children.length, 2);
   assert(!el("watch").hidden);
+  assert.equal(requests.length, 0);
+});
+
+test("ordinary challenge start never reads participant storage, even with a stale checkbox", async (t) => {
+  const { el, requests } = await page(t, {
+    models: ["TACTIC-016", "TACTIC-051"], query: "?challenge=051&volunteer=true",
+  });
+  assert.equal(el("begin").textContent, "普通开局");
+  assert(!el("terms").hidden && !el("join").hidden);
+  assert.match(el("terms").textContent, /本人下棋/);
+  assert(el("study").hidden);
+  const w = el("join").ownerDocument.defaultView;
+  let reads = 0;
+  Object.defineProperty(w, "localStorage", { get() { reads++; throw new Error("blocked"); } });
+  el("volunteer").checked = true;
+  el("begin").click();
+  el("join").click();
+  assert.equal(reads, 0);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].data.volunteer, undefined);
+  assert.equal(requests[0].data.participant, undefined);
+});
+
+test("challenge enrollment requires a click, storage and an active challenge setup", async (t) => {
+  const { el, requests, respond, base } = await page(t, {
+    models: ["TACTIC-016", "TACTIC-051"], query: "?challenge=051",
+  });
+  const w = el("join").ownerDocument.defaultView;
+  assert.equal(w.localStorage.length, 0);
+  w.Storage.prototype.setItem = () => { throw new Error("blocked"); };
+  el("join").click();
+  assert.match(el("hint").textContent, /普通开局/);
+  assert.equal(requests.length, 0);
+  el("model").value = "TACTIC-016";
+  el("model").onchange();
+  await respond("new", base);
+  assert(el("terms").hidden && el("join").hidden && !el("study").hidden);
+  assert.equal(el("begin").textContent, "确认开局");
+  el("join").click();
+  assert.equal(requests.length, 0);
+  el("begin").click();
+  assert.equal(requests[0].data.participant, undefined);
+});
+
+test("an unknown outcome must resync before either challenge button is usable", async (t) => {
+  const { el, requests, respond } = await page(t, {
+    models: ["TACTIC-051"], query: "?challenge=051",
+  });
+  el("join").click();
+  el("join").click();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].data.volunteer, true);
+  await respond("begin", {}, 502);
+  await respond("show", {}, 502);
+  assert(!el("sync").hidden && el("join").hidden && el("begin").hidden);
+  el("join").click();
   assert.equal(requests.length, 0);
 });
