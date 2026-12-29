@@ -518,6 +518,21 @@ class Search:
             if self.recapture is None or self.recapture[0] != "average":
                 raise ValueError("breadth requires the averaged 067 reply policy")
             self.breadth = restore_breadth(payload["breadth068"])
+        self.refuge = payload.get("refuge072")
+        if "refuge072" in payload:
+            from junqi.search.refuge import MODES
+
+            if (
+                self.refuge not in MODES
+                or self.engagement is None
+                or self.recheck_entry
+                or self.commitment is not None
+                or self.contrast is not None
+                or "threats069" in payload
+                or "staging070" in payload
+                or "shelter071" in payload
+            ):
+                raise ValueError("refuge requires a single mode on the 061 control")
         self.shelter = None
         if "shelter071" in payload:
             from junqi.search.shelter import restore as restore_shelter
@@ -635,6 +650,10 @@ class Search:
                     if needs_recheck(v, result):
                         return reference(self).refine(actor, v, prior)
                 result = pursuit(self, actor, v, result)
+                if self.refuge is not None:
+                    from junqi.search.refuge import reconsider as refuge
+
+                    return refuge(self, v, result, prior)
                 if self.shelter is not None:
                     from junqi.search.shelter import reconsider as shelter
 
