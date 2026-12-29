@@ -160,7 +160,7 @@ def combine(rows, refs, sources, mode):
 
 
 @torch.no_grad()
-def simulate(actor, v, moves, tag):
+def simulate(actor, v, moves, tag, *, refine=None):
     """Branch only on the defender's immediate reply. Reuse the frozen continuation."""
     from junqi.models.contrast import event, worlds
     from junqi.models.entry_replies import advance
@@ -180,6 +180,8 @@ def simulate(actor, v, moves, tag):
             view = None if sim.game.is_terminal() else sim.decision()
             arms.append((board, move, sim, view))
     actions = plans(actor, [obs for *_, obs in arms if obs is not None], net)
+    if refine is not None:
+        refine(actions)
     sims, refs = [], []
     for board, move, sim, obs in arms:
         i = len(sims)

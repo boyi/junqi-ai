@@ -44,6 +44,15 @@ def evaluate(actor, v, original, prior=None):
         alternate = combine(*scenarios, "challenge")
         checks = [actor.search.contrast(alternate[None])[0].item()]
         use = checks[0] >= 0 if guarded else checks[0] > MIN_GAIN
+    if use and getattr(search, "threats", None) in ("remote", "full"):
+        from junqi.search.threats import confirm
+
+        try:
+            verified, _ = confirm(actor, v, plan["moves"])
+        except ArithmeticError:
+            return None
+        checks.append(verified)
+        use = verified >= 0
     if use and guarded and breadth[0] == "stable":
         from junqi.models.breadth import leave_pairs_out
 
