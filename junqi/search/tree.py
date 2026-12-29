@@ -518,6 +518,20 @@ class Search:
             if self.recapture is None or self.recapture[0] != "average":
                 raise ValueError("breadth requires the averaged 067 reply policy")
             self.breadth = restore_breadth(payload["breadth068"])
+        self.shelter = None
+        if "shelter071" in payload:
+            from junqi.search.shelter import restore as restore_shelter
+
+            if (
+                self.engagement is None
+                or self.recheck_entry
+                or self.commitment is not None
+                or self.contrast is not None
+                or "threats069" in payload
+                or "staging070" in payload
+            ):
+                raise ValueError("shelter requires the 061 control")
+            self.shelter = restore_shelter(payload["shelter071"])
         self.staging = None
         if "staging070" in payload:
             from junqi.search.staging import restore as restore_staging
@@ -621,6 +635,10 @@ class Search:
                     if needs_recheck(v, result):
                         return reference(self).refine(actor, v, prior)
                 result = pursuit(self, actor, v, result)
+                if self.shelter is not None:
+                    from junqi.search.shelter import reconsider as shelter
+
+                    return shelter(actor, v, result, prior)
                 if self.staging is not None:
                     from junqi.search.staging import reconsider as stage
 
