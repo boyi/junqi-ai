@@ -22,8 +22,11 @@ def evaluate(actor, v, original, prior=None):
         return None
     scenarios = None
     try:
-        recapture = getattr(getattr(actor, "search", None), "recapture", None)
-        if recapture is not None and recapture[0] == "robust":
+        search = getattr(actor, "search", None)
+        recapture = getattr(search, "recapture", None)
+        breadth = getattr(search, "breadth", None)
+        guarded = breadth is not None and breadth[0] in ("guarded", "stable")
+        if guarded or (recapture is not None and recapture[0] == "robust"):
             from junqi.models.recapture import combine, simulate
 
             scenarios = simulate(actor, v, plan["moves"], "paired063")
@@ -40,7 +43,12 @@ def evaluate(actor, v, original, prior=None):
     if use and scenarios is not None:
         alternate = combine(*scenarios, "challenge")
         checks = [actor.search.contrast(alternate[None])[0].item()]
-        use = checks[0] > MIN_GAIN
+        use = checks[0] >= 0 if guarded else checks[0] > MIN_GAIN
+    if use and guarded and breadth[0] == "stable":
+        from junqi.models.breadth import leave_pairs_out
+
+        checks.append(leave_pairs_out(actor.search.contrast, x).amin().item())
+        use = checks[-1] > MIN_GAIN
     if use and getattr(actor.search, "entry_leaf_check", False):
         # Require the final unweighted estimates to support
         # the direction of the trained, multi-horizon correction.
