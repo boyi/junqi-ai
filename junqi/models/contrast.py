@@ -106,7 +106,7 @@ class ContrastValue(nn.Module):
         nn.init.zeros_(self.correction.weight)
         nn.init.zeros_(self.correction.bias)
 
-    def forward(self, x):
+    def components(self, x):
         logits = self.mass(x[..., :9]).squeeze(-1)
         weights = logits.softmax(-1)
         # A small uniform mixture keeps the positive tail represented.
@@ -114,6 +114,10 @@ class ContrastValue(nn.Module):
         mean = weights.unsqueeze(1).bmm(x).squeeze(1)
         reply = mean[:, :8]
         delta = mean[:, 10::2] - mean[:, 9::2]
+        return delta, reply
+
+    def forward(self, x):
+        delta, reply = self.components(x)
         value = (delta * self.horizon.softmax(-1)).sum(-1)
         gain = value + self.correction(reply).squeeze(-1)
         return gain.clamp(-1, 1), reply.reshape(-1, 2, 4)
