@@ -20,8 +20,16 @@ def evaluate(actor, v, original, prior=None):
     plan = proposal(actor, v, original, prior)
     if not plan or plan["x"][0] >= 0.8:
         return None
+    scenarios = None
     try:
-        x = rollout(actor, v, plan["moves"])
+        recapture = getattr(getattr(actor, "search", None), "recapture", None)
+        if recapture is not None and recapture[0] == "robust":
+            from junqi.models.recapture import combine, simulate
+
+            scenarios = simulate(actor, v, plan["moves"], "paired063")
+            x = combine(*scenarios, "average")
+        else:
+            x = rollout(actor, v, plan["moves"])
     except ArithmeticError:
         # Near-singular rank distributions may not admit stable rounding.
         # Never decide on just one of the two sample batches.
@@ -29,6 +37,10 @@ def evaluate(actor, v, original, prior=None):
     gain, battle = actor.search.contrast(x[None])
     use = gain.item() > MIN_GAIN
     checks = []
+    if use and scenarios is not None:
+        alternate = combine(*scenarios, "challenge")
+        checks = [actor.search.contrast(alternate[None])[0].item()]
+        use = checks[0] > MIN_GAIN
     if use and getattr(actor.search, "entry_leaf_check", False):
         # Require the final unweighted estimates to support
         # the direction of the trained, multi-horizon correction.
