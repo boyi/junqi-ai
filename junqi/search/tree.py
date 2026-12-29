@@ -476,6 +476,28 @@ class Search:
                 raise ValueError("entry evidence requires the route-aware model")
             self.entry_replies.exact = True
             self.entry_leaf_check = mode == "leaf"
+        if "tempo065" in payload:
+            from junqi.models.tempo import restore as restore_tempo
+
+            params = payload["tempo065"]
+            if (
+                self.contrast is None
+                or self.confirm_contrast
+                or self.entry_replies is not None
+                or not isinstance(params, dict)
+                or set(params) != {"augmented", "state"}
+                or type(params["augmented"]) is not bool
+            ):
+                raise ValueError("tempo requires the original paired value model")
+            self.entry_replies = restore_tempo(params["state"])
+        if "tempo_leaf065" in payload:
+            if (
+                payload["tempo_leaf065"] is not True
+                or "tempo065" not in payload
+                or not payload["tempo065"]["augmented"]
+            ):
+                raise ValueError("tempo leaf check requires the augmented policy")
+            self.entry_leaf_check = True
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
