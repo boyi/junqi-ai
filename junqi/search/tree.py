@@ -641,6 +641,24 @@ class Search:
             self.loss_floor is not True or not self.secure_draw
         ):
             raise ValueError("loss floor requires secure draws")
+        self.swing = None
+        if "swing079" in payload:
+            from junqi.models.swing import restore as restore_swing
+
+            if self.engagement is None or self.pursuit is None or self.recheck_entry or any(
+                option is not None for option in (
+                    self.commitment, self.contrast, self.threats, self.staging,
+                    self.shelter, self.refuge, self.afterstate, self.joint, self.field,
+                    self.shield, self.conversion,
+                )
+            ):
+                raise ValueError("paired search requires the 061 control")
+            self.swing = restore_swing(payload["swing079"])
+        self.confirm_draw = payload.get("confirm_draw079", False)
+        if "confirm_draw079" in payload and (
+            self.confirm_draw is not True or self.swing is None
+        ):
+            raise ValueError("draw confirmation requires the paired model")
         self.mobility = None
         if "mobility043" in payload:
             from junqi.search.mobility import load
@@ -739,6 +757,15 @@ class Search:
                     from junqi.search.commitment import reconsider as commit
 
                     return commit(actor, v, result, prior)
+                if self.swing is not None:
+                    from junqi.search.swing import reconsider as compare
+
+                    proposal = compare(self, v, result, prior)
+                    if self.confirm_draw and proposal is not result:
+                        from junqi.search.draw_confirmation import confirm
+
+                        return confirm(actor, v, result, proposal)
+                    return proposal
                 if self.conversion is not None and v.quiet >= 68:
                     if self.loss_floor:
                         from junqi.search.loss_floor import reconsider as deadline
