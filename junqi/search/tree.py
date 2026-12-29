@@ -511,6 +511,13 @@ class Search:
             if payload.get("bounds066", {}).get("mode") != "mixture":
                 raise ValueError("recapture requires the learned 066 value")
             self.recapture = restore_recapture(payload["recapture067"])
+        self.breadth = None
+        if "breadth068" in payload:
+            from junqi.models.breadth import restore as restore_breadth
+
+            if self.recapture is None or self.recapture[0] != "average":
+                raise ValueError("breadth requires the averaged 067 reply policy")
+            self.breadth = restore_breadth(payload["breadth068"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")

@@ -120,6 +120,10 @@ def plans(actor, views, net):
         return {}
     student = actor.search.entry_replies
     unique = list(dict.fromkeys(views))
+    if getattr(actor.search, "breadth", None) is not None:
+        from junqi.models.breadth import plans as allocate
+
+        return allocate(actor, unique)
     logits = student(*student.features(actor, unique))
     result = {}
     for v, scores in zip(unique, logits, strict=True):
