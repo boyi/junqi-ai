@@ -83,6 +83,15 @@ fn defence_lines(
 }
 
 #[pyfunction]
+fn opportunities(
+    worlds: Vec<Board>,
+    quiet: usize,
+    actions: Vec<Action>,
+) -> PyResult<Vec<[usize; 5]>> {
+    opportunity::evaluate(&worlds, quiet, &actions).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn attack_support(
     board: Board,
     quiet: usize,
@@ -222,6 +231,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
     m.add_function(wrap_pyfunction!(attack_support, m)?)?;
+    m.add_function(wrap_pyfunction!(opportunities, m)?)?;
     m.add_function(wrap_pyfunction!(armies, m)?)?;
     m.add_function(wrap_pyfunction!(benchmark, m)?)?;
     Ok(())
