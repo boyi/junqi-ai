@@ -7,13 +7,15 @@ from pathlib import Path
 import torch
 
 from junqi.models.policy import load_actor
-from junqi.search.refuge import alternatives
+from junqi.search.refuge import RESERVE, alternatives
 from junqi.search.tree import Search
 from scripts.commitment_pairs import references, swaps
 from scripts.pursuit_pairs import load
 from scripts.search_arena import identical, schedule
 
 VERSIONS = {"common": "072", "immediate": "072I", "separate": "072X"}
+EXTENDED = {"joint": "073J", "reserve": "073R", "follow": "073"}
+NAMES = {**VERSIONS, **EXTENDED, "guarded": "073G", "tie": "073T"}
 DUELS = {mode: (mode, "base") for mode in VERSIONS}
 
 
@@ -25,7 +27,7 @@ def build(base, folder, modes=tuple(VERSIONS)):
     for mode in modes:
         model = {**control, "refuge072": mode}
         Search(model)
-        with (folder / (VERSIONS[mode] + ".pt")).open("xb") as f:
+        with (folder / (NAMES[mode] + ".pt")).open("xb") as f:
             torch.save(model, f)
 
 
@@ -35,7 +37,7 @@ def setup(base, folder, reference=None, modes=tuple(VERSIONS)):
     players = {"base": load_actor(base)}
     control = load(base)
     for mode in modes:
-        path = folder / (VERSIONS[mode] + ".pt")
+        path = folder / (NAMES[mode] + ".pt")
         data = load(path)
         restored = data.pop("refuge072")
         if restored != mode or not identical(control, data):
@@ -46,11 +48,13 @@ def setup(base, folder, reference=None, modes=tuple(VERSIONS)):
 
 def compare(item, actors, reference, duels):
     @lru_cache(maxsize=512)
-    def possible(v, m):
-        return bool(alternatives(v, m))
+    def possible(mode, v, m):
+        return bool(alternatives(v, m, mode))
 
     def eligible(mode, v, m):
-        return possible(v, m)
+        # A follow-up requires a previous deviation from the control.
+        # The first deviation on a cached prefix must start a new plan.
+        return possible("reserve" if mode in RESERVE else "common", v, m)
 
     return swaps(item, actors, reference, duels, eligible=eligible)
 

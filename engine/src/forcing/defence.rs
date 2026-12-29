@@ -4,6 +4,8 @@
 use super::{Action, Board, Position, FLAG, FLAG_BIT};
 use crate::generate;
 
+pub mod joint;
+
 impl Position {
     // A move legal even for the highest possible rank is legal for all
     // remaining identities. This includes uncertain mines and rail turns.
