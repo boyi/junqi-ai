@@ -114,10 +114,16 @@ def group(item):
 
 
 def run(control, fast, search, out, seed, blocks, workers):
+    schedule(
+        out, seed, blocks, workers, DUELS, initialize, (control, fast, search), group
+    )
+
+
+def schedule(out, seed, blocks, workers, duels, setup, paths, worker):
     if not 0 < blocks <= 1000 or workers < 1:
         raise ValueError("invalid block or worker count")
     out.mkdir(parents=True, exist_ok=False)
-    for duel in DUELS:
+    for duel in duels:
         for family in GROUPS:
             (out / duel / family).mkdir(parents=True)
     todo = []
@@ -125,11 +131,9 @@ def run(control, fast, search, out, seed, blocks, workers):
         boards = openings(Random(s + i), i, web, scatter, folder.name == "free")
         for k, b in enumerate(boards):
             todo.append((folder.name, f"{i:03}.jsonl", (4 * k, b)))
-    with ProcessPoolExecutor(
-        workers, initializer=initialize, initargs=(control, fast, search)
-    ) as pool:
+    with ProcessPoolExecutor(workers, initializer=setup, initargs=paths) as pool:
         for (family, file, (offset, _)), data in zip(
-            todo, pool.map(group, [x[-1] for x in todo]), strict=True
+            todo, pool.map(worker, [x[-1] for x in todo]), strict=True
         ):
             for name, rows in data.items():
                 append(out / name / family / file, rows)
