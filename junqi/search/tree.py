@@ -365,6 +365,27 @@ class Search:
             or self.contest is not None
         ):
             raise ValueError("last-exit check requires the 054H control")
+        self.opportunity = None
+        self.replace_ranks = False
+        if "opportunity058" in payload:
+            from junqi.models.formation import restore_into
+            from junqi.models.opportunity import RankNet
+
+            if (
+                not self.keep_mobile or self.last_exit or self.contest is not None
+                or self.conditional_rear or not self.stable_sampling
+                or type(payload.get("replace058")) is not bool
+            ):
+                raise ValueError("opportunity model requires the 054H control")
+            self.opportunity = restore_into(RankNet(), payload["opportunity058"])
+            self.replace_ranks = payload["replace058"]
+        elif "replace058" in payload:
+            raise ValueError("missing opportunity model")
+        self.protect_ties = payload.get("protect058", False)
+        if "protect058" in payload and (
+            self.opportunity is None or self.replace_ranks or type(self.protect_ties) is not bool
+        ):
+            raise ValueError("tie protection requires selective opportunity model")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -426,6 +447,10 @@ class Search:
     @torch.no_grad()
     def refine(self, actor, v, prior, *, allow_rescue=True):
         result = self.before_route(actor, v, prior, allow_rescue)
+        if self.opportunity is not None and allow_rescue:
+            from junqi.search.opportunity import reconsider
+
+            return reconsider(self, actor, v, result, prior)
         if self.last_exit and allow_rescue:
             from junqi.search.blockade import reconsider
 
@@ -448,7 +473,7 @@ class Search:
                 return contest(self, v, result)
         return result
 
-    def _root(self, actor, v, prior, allow_rescue, revised=None):
+    def _root(self, actor, v, prior, allow_rescue, revised=None, *, substitute=False):
         raw_prior = prior
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
@@ -471,6 +496,10 @@ class Search:
 
                 if relevant(v, guard):
                     pred = blend(evidence, pred, self.field, self.share)
+            if substitute:
+                from junqi.search.opportunity import predict
+
+                pred = predict(v, evidence, self.opportunity)
             breaches = set() if self.intercept else None
             rows = dict(zip(ORIGINS, pred, strict=True))
             by_cell = {x: rows[t] for x, t in evidence.at.items()}

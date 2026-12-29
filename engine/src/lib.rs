@@ -8,6 +8,8 @@ mod forcing;
 #[cfg(any(feature = "python", test))]
 mod mobility;
 #[cfg(any(feature = "python", test))]
+mod opportunity;
+#[cfg(any(feature = "python", test))]
 mod raid;
 use board::*;
 use rand::{rngs::StdRng, Rng, SeedableRng};
