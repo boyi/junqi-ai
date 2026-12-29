@@ -86,6 +86,8 @@ python -m junqi.benchmark.engine --games 100000
 
 ## 训练与核查
 
+[055 工兵探雷与司令接应](docs/TACTIC-055.md)记录了如何从同阵两条分支学习进攻收益、如何测试进营让路的两步配合，以及快速训练策略和完整搜索给出相反结论的情形。实验模型需单独构建。
+
 ```sh
 python -m junqi.train --config configs/probe.yaml --out experiments/probe-demo
 python -m junqi.inspect_sample --experiment probe-demo --game 1 --player 0 --step 1
