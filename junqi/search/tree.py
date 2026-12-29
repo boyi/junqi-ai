@@ -413,6 +413,19 @@ class Search:
             self.arsenal is None or self.ablate_arsenal is not True
         ):
             raise ValueError("product control requires arsenal")
+        self.engagement = None
+        if "engagement061" in payload:
+            from junqi.models.engagement import Engagement
+            from junqi.models.formation import restore_into
+
+            if self.arsenal is None or self.ablate_arsenal:
+                raise ValueError("engagement requires the 060 control")
+            self.engagement = restore_into(Engagement(), payload["engagement061"])
+        self.recheck_entry = payload.get("recheck061", False)
+        if "recheck061" in payload and (
+            self.recheck_entry is not True or self.engagement is None
+        ):
+            raise ValueError("entry recheck requires the engagement network")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -481,6 +494,11 @@ class Search:
             if self.pursuit is not None:
                 from junqi.search.pursuit import reconsider as pursuit
 
+                if self.recheck_entry:
+                    from junqi.search.entry import needs_recheck, reference
+
+                    if needs_recheck(v, result):
+                        return reference(self).refine(actor, v, prior)
                 return pursuit(self, actor, v, result)
             return result
         if self.last_exit and allow_rescue:
@@ -512,6 +530,10 @@ class Search:
             return prior
         evidence = Evidence(v.history, stable_sampling=self.stable_sampling)
         raw = self.distribution(evidence, v.history)
+        if self.engagement is not None and revised is None:
+            from junqi.models.engagement import posterior
+
+            raw = posterior(self, v, evidence, raw)
         joint = None
         if self.joint is not None:
             from junqi.search.joint import Joint
