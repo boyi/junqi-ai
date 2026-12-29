@@ -247,6 +247,16 @@
       display: block;
       margin-left: 21px;
     }
+    #terms {
+      display: block;
+      line-height: 1.6;
+      margin: 2px 0 12px;
+    }
+    #play.paired button {
+      padding-inline: 5px;
+      min-width: 4.9em;
+      min-height: 44px;
+    }
     #challenge {
       background: #ebf2e9;
       border-radius: 7px;
@@ -380,7 +390,7 @@
       <div class="box">
         <div id="challenge" hidden>
           <strong id="challengeTitle"></strong> · 打开链接时随机决定先手，可自行调整。
-          终局后可换先手再战。每局都可以单独选择是否参加评估。
+          终局后可换先手再战，每局单独选择是否参评。
         </div>
         <div id="logs" hidden>
           <label>实验<select id="exp"></select></label>
@@ -415,8 +425,12 @@
           我本人下棋，愿意参加本局棋力评估
           <small>保存匿名浏览器编号、执棋方和先后手。完局后保存双方布阵、走法和结果，仅用于改进与评估 AI，棋谱不公开。</small>
         </label>
+        <small id="terms" hidden>
+          普通开局不参加评估。选择参评开局，表示本局由你本人下棋，同意保存匿名浏览器编号、执棋方和先后手，完局后保存双方布阵、走法和结果。仅用于评估与改进 AI，棋谱不公开。
+        </small>
         <div class="row" id="play">
           <button id="new">重新布阵</button><button id="begin" class="primary">确认开局</button>
+          <button id="join" class="primary" aria-describedby="terms" hidden>参评开局</button>
           <button id="sync" class="primary" hidden>重新同步</button>
           <button id="watch" class="primary" hidden>回看本局</button>
           <button id="rematch" hidden>换先手再战</button>
@@ -665,10 +679,16 @@
         " · " +
         (watching ? "回看本局" : reviewing ? "棋谱复盘" : $("model").selectedOptions[0].text);
       $("begin").hidden = !s.setup;
-      $("study").hidden = reviewing || watching || !s.setup || $("model").value === "rule";
       const opponent = $("model").value;
-      const canChallenge = !$("study").hidden && challenges.includes(opponent);
-      $("challenge").hidden = !canChallenge || challenge !== opponent;
+      const canStudy = !reviewing && !watching && s.setup && opponent !== "rule";
+      const canChallenge = canStudy && challenges.includes(opponent);
+      const invited = canChallenge && challenge === opponent;
+      $("challenge").hidden = !invited;
+      $("study").hidden = !canStudy || invited;
+      $("terms").hidden = !invited;
+      $("begin").textContent = invited ? "普通开局" : "确认开局";
+      $("play").classList.toggle("paired", invited);
+      $("join").hidden = !invited || needsSync;
       $("trial").hidden = !trial || !canChallenge || !!challenge || opponent === trial;
       $("invite").hidden = !canChallenge || challenge === opponent;
       if (canChallenge) {
@@ -765,11 +785,12 @@
     function setBusy(value) {
       busy = value;
       $("board").setAttribute("aria-busy", String(value));
-      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch", "rematch", "volunteer"])
+      for (const id of ["new", "begin", "join", "side", "model", "first", "full", "sync", "watch", "rematch", "volunteer"])
         $(id).disabled = value;
       $("review").disabled = value || watching || needsSync || !$("exp").options.length;
       $("sync").hidden = !needsSync;
       $("begin").hidden = needsSync || !state?.setup;
+      $("join").hidden = $("begin").hidden || $("terms").hidden;
     }
     function showError(message) {
       $("notice").textContent = message;
@@ -985,6 +1006,14 @@
     };
     $("begin").onclick = () => {
       if ($("study").hidden || !$("volunteer").checked) return request("begin");
+      return enrollAndBegin();
+    };
+    $("join").onclick = () => {
+      if ($("join").hidden || $("terms").hidden) return;
+      return enrollAndBegin();
+    };
+    function enrollAndBegin() {
+      if (busy || reviewing || watching || needsSync || !state?.setup) return;
       // Create a browser code only after explicit consent. Never reuse a match token.
       const key = "junqi-volunteer";
       try {
@@ -997,9 +1026,9 @@
         return request("begin", { volunteer: true, participant });
       } catch {
         $("volunteer").checked = false;
-        showError("无法保存匿名编号。再次确认可直接开局，不参加评估。");
+        showError("无法保存匿名编号。可选择“" + $("begin").textContent + "”，不参加评估。");
       }
-    };
+    }
     $("sync").onclick = () => request("show");
     $("watch").onclick = () => watch(true);
     $("finish").onclick = () => watch(false);
