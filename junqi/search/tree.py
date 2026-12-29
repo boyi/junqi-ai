@@ -579,6 +579,18 @@ class Search:
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
+        self.afterstate = None
+        if "afterstate075" in payload:
+            from junqi.models.afterstate import restore as restore_afterstate
+
+            if self.engagement is None or self.recheck_entry or any(
+                option is not None for option in (
+                    self.commitment, self.contrast, self.threats,
+                    self.staging, self.shelter, self.refuge,
+                )
+            ):
+                raise ValueError("afterstate scoring requires the 061 control")
+            self.afterstate = restore_afterstate(payload["afterstate075"])
         self.mobility = None
         if "mobility043" in payload:
             from junqi.search.mobility import load
@@ -612,8 +624,11 @@ class Search:
             model.load_state_dict(payload[name])
             model.eval()
 
-    def backup(self, sims):
-        for sim, value in zip(sims, estimates(self, sims), strict=True):
+    def backup(self, sims, early=None):
+        for k, (sim, value) in enumerate(zip(sims, estimates(self, sims), strict=True)):
+            if early is not None and not sim.game.is_terminal():
+                # Average two estimates of the same outcome, never double count a capture.
+                value = 0.5 * (early[k] + value)
             for node, move in sim.path:
                 node.total[move] += value
 
@@ -899,9 +914,14 @@ class Search:
                     root.visits[move] += 1
                     sim.path.append((root, move))
                     sims.append(sim)
+            early = None
+            if self.afterstate is not None:
+                from junqi.models.afterstate import evaluate as after_move
+
+                early = after_move(self, sims)
             for _ in range(3):
                 evaluate(actor, sims, tree)
-            self.backup(sims)
+            self.backup(sims, early)
         q = {a: root.total[a] / root.visits[a] for a in choices}
         baseline = sum(q.values()) / len(q)
         for a in choices:
