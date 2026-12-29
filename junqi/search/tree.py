@@ -591,6 +591,11 @@ class Search:
             ):
                 raise ValueError("afterstate scoring requires the 061 control")
             self.afterstate = restore_afterstate(payload["afterstate075"])
+        self.resample = payload.get("resample076", False)
+        if "resample076" in payload and (
+            self.resample is not True or self.afterstate is None or not self.coverage
+        ):
+            raise ValueError("root resampling requires a 075 critic and coverage")
         self.mobility = None
         if "mobility043" in payload:
             from junqi.search.mobility import load
@@ -763,7 +768,12 @@ class Search:
                 from junqi.search.rerank import rerank
 
                 prior = rerank(self.reranker, v, by_cell, risks, prior)
-        result = self._search(actor, v, prior, evidence, pred, joint, guard, by_cell, risks)
+        args = (actor, v, prior, evidence, pred, joint, guard, by_cell, risks)
+        result = self._search(*args)
+        if self.resample and allow_rescue:
+            from junqi.search.resample import combine
+
+            result = combine(result, lambda tag: self._search(*args, tag=tag))
         contained = self.contain and 24 <= v.quiet <= 67
         if contained:
             from junqi.search.containment import reconsider
@@ -858,7 +868,9 @@ class Search:
             )
         return result
 
-    def _search(self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks):
+    def _search(
+        self, actor, v, prior, evidence, pred, joint, guard, by_cell, risks, *, tag=b""
+    ):
         weights = dict(zip(v.actions, prior, strict=True))
         if self.coverage:
             choices = [a for a in v.actions if weights[a]]
@@ -871,7 +883,7 @@ class Search:
         if len(choices) < 2:
             return prior
         sampler = Sampler(evidence, pred)
-        rng = Random(crc32(str((v.board, v.history)).encode()))
+        rng = Random(crc32(str((v.board, v.history)).encode() + tag))
         guesses = [sampler.draw(rng, joint) for _ in range(4)]
         if self.coverage:
             from junqi.search.coverage import screen
