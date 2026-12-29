@@ -498,6 +498,12 @@ class Search:
             ):
                 raise ValueError("tempo leaf check requires the augmented policy")
             self.entry_leaf_check = True
+        if "bounds066" in payload:
+            from junqi.models.bounds import restore as restore_bounds
+
+            if "tempo065" not in payload or payload["tempo065"]["augmented"]:
+                raise ValueError("bounded value requires the 065S reply policy")
+            self.contrast = restore_bounds(self.contrast, payload["bounds066"])
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
