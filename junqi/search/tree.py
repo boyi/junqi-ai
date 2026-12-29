@@ -426,6 +426,19 @@ class Search:
             self.recheck_entry is not True or self.engagement is None
         ):
             raise ValueError("entry recheck requires the engagement network")
+        self.commitment = None
+        if "commitment062" in payload:
+            from junqi.models.commitment import Commitment
+            from junqi.models.formation import restore_into
+
+            direct = payload.get("direct062", False)
+            if self.engagement is None or self.recheck_entry or type(direct) is not bool:
+                raise ValueError("commitment requires an unmodified 061")
+            self.commitment = restore_into(
+                Commitment(direct=direct), payload["commitment062"]
+            )
+        elif "direct062" in payload:
+            raise ValueError("direct comparison requires commitment")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -499,7 +512,12 @@ class Search:
 
                     if needs_recheck(v, result):
                         return reference(self).refine(actor, v, prior)
-                return pursuit(self, actor, v, result)
+                result = pursuit(self, actor, v, result)
+                if self.commitment is not None:
+                    from junqi.search.commitment import reconsider as commit
+
+                    return commit(actor, v, result, prior)
+                return result
             return result
         if self.last_exit and allow_rescue:
             from junqi.search.blockade import reconsider
