@@ -80,13 +80,20 @@ def frame(game, side, events, memory, reveal):
 
 
 class Match:
-    def __init__(self, side, first, opponent):
+    def __init__(self, side, first, opponent, *, trial=None):
         if side not in (0, 1) or first not in (0, 1):
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
+        self.trial = trial
         layouts = ["random", "random"]
         rng = SystemRandom()
-        if opponent in ("TACTIC-035", "TACTIC-037", "TACTIC-039", "TACTIC-044", "TACTIC-045", "TACTIC-051", "TACTIC-061", "TACTIC-062") and opponent in BUNDLED:
+        if trial is not None or (
+            opponent in BUNDLED
+            and opponent in (
+                "TACTIC-035", "TACTIC-037", "TACTIC-039", "TACTIC-044",
+                "TACTIC-045", "TACTIC-051", "TACTIC-061", "TACTIC-062",
+            )
+        ):
             layouts[1 - side] = rng.choice(("screen", "reserve"))
         elif opponent in BUNDLED and opponent != "TACTIC-001":
             layouts[1 - side] = "screen"
@@ -135,7 +142,11 @@ class Match:
             and self.game.current_player() != self.side
         ):
             v = self.memories[1 - self.side].decision()
-            scores = distribution(self.opponent, v, files)
+            scores = (
+                distribution(self.opponent, v, files)
+                if self.trial is None
+                else probabilities(self.trial, v)
+            )
             k = max(range(len(scores)), key=scores.__getitem__)
             self.move(rotate(v.actions[k], 1 - self.side))
         mem = (
@@ -162,14 +173,19 @@ class Match:
 
 
 class Service:
-    def __init__(self, root=Path("experiments")):
+    def __init__(self, root=Path("experiments"), *, trials=None):
         self.root = root
+        self.trials = trials
         self.matches = OrderedDict()
         self.files, self.logs = {}, {}
 
     def catalog(self):
         self.files.clear()
         self.logs.clear()
+        if self.trials is not None:
+            # This separate evaluation process never catalogs replay directories.
+            self.files.update({k: item[0] for k, item in self.trials.items()})
+            return {"models": list(self.files), "logs": [], "pieces": PIECES}
         for folder in sorted(self.root.glob("*"), reverse=True):
             path = folder / "replay.jsonl"
             if not path.is_file():
@@ -179,7 +195,11 @@ class Service:
                 continue
             self.logs[folder.name] = folder
             # A replay folder cannot install or replace a challenge checkpoint.
-            if folder.name not in OPTIONAL and (folder / "actor.pt").is_file():
+            if (
+                folder.name not in OPTIONAL
+                and folder.name not in ("TACTIC-082Q", "TACTIC-083")
+                and (folder / "actor.pt").is_file()
+            ):
                 self.files[folder.name] = folder / "actor.pt"
         for name, path in BUNDLED.items():
             self.files.setdefault(name, path)
@@ -259,10 +279,13 @@ class Service:
         if req["op"] == "review":
             return self.review(req)
         if req["op"] == "new":
-            if req["model"] not in self.files and req["model"] != "rule":
+            if req["model"] not in self.files and (
+                self.trials is not None or req["model"] != "rule"
+            ):
                 raise ValueError("找不到模型")
             token = secrets.token_hex(16)
-            self.matches[token] = Match(req["side"], req["first"], req["model"])
+            trial = self.trials[req["model"]][1] if self.trials is not None else None
+            self.matches[token] = Match(req["side"], req["first"], req["model"], trial=trial)
             if len(self.matches) > 64:
                 self.matches.popitem(last=False)
         else:

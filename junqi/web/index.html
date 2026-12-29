@@ -661,7 +661,7 @@
       }
       shownEvents = events;
     }
-    const trials = ["TACTIC-062", "TACTIC-061", "TACTIC-051", "TACTIC-045", "TACTIC-044", "TACTIC-039", "TACTIC-037", "TACTIC-035"];
+    const trials = ["TACTIC-062", "TACTIC-061", "TACTIC-051", "TACTIC-045", "TACTIC-044", "TACTIC-039", "TACTIC-037", "TACTIC-035", "TACTIC-082Q", "TACTIC-083"];
     const experimental = ["TACTIC-020", ...trials];
     const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", ...experimental];
     let trial = null;
@@ -701,7 +701,7 @@
       $("trial").hidden = !trial || !canChallenge || !!challenge || opponent === trial;
       $("invite").hidden = !canChallenge || challenge === opponent;
       if (canChallenge) {
-        const version = opponent.slice(-3);
+        const version = opponent.slice("TACTIC-".length);
         $("challengeTitle").textContent = "挑战 " + version;
         $("invite").setAttribute("href", "?challenge=" + version);
       }
@@ -1063,7 +1063,7 @@
         names = data.pieces;
         trial = trials.find((m) => data.models.includes(m));
         if (trial) {
-          const version = trial.slice(-3);
+          const version = trial.slice("TACTIC-".length);
           $("trial").textContent = "挑战 " + version + " · 随机先手";
           $("trial").setAttribute("href", "?challenge=" + version);
         }
