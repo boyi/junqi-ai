@@ -420,3 +420,37 @@ test("finished match plays from setup, with flag reveal and a separate omniscien
   assert(!el("watch").hidden);
   assert.equal(requests.length, 0);
 });
+
+
+test("only a mobile challenge moves the original voluntary checkbox above the board", async (t) => {
+  const models = ["TACTIC-016", "TACTIC-061", "rule"];
+  for (const query of ["", "?challenge=061&volunteer=true"]) {
+    const { el, requests, respond, base } = await page(t, { query, models });
+    const input = el("volunteer");
+    const w = input.ownerDocument.defaultView;
+    const resize = (width) => {
+      w.innerWidth = width;
+      w.dispatchEvent(new w.Event("resize"));
+      assert.equal(el("volunteer"), input);
+      assert.equal(input.ownerDocument.querySelectorAll("#volunteer").length, 1);
+    };
+    resize(390);
+    assert.equal(el("mobileStudy").hidden, !query);
+    assert.equal(el("mobileStudy").contains(input), !!query);
+    assert(!input.checked);
+    input.checked = true;
+    resize(1250);
+    assert(el("mobileStudy").hidden);
+    assert.equal(el("study").nextElementSibling, el("play"));
+    assert(input.checked);
+    resize(320);
+    assert(input.checked);
+    input.checked = false;
+    el("begin").click();
+    assert.equal(requests[0].data.volunteer, undefined);
+    assert.equal(requests[0].data.participant, undefined);
+    await respond("begin", { ...base, setup: false });
+    assert(el("mobileStudy").hidden);
+    assert(el("study").hidden);
+  }
+});

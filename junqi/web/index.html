@@ -247,6 +247,24 @@
       display: block;
       margin-left: 21px;
     }
+    #mobileStudy {
+      width: min(100%, 500px);
+      padding: 9px 12px;
+      background: #ebf2e9;
+      border-radius: 8px;
+      color: #205544;
+      font-size: 14px;
+    }
+    #mobileStudy #study {
+      margin: 0;
+    }
+    #mobileStudy input {
+      width: 17px;
+      height: 17px;
+      margin: 0 4px 1px 0;
+      vertical-align: middle;
+      accent-color: #205544;
+    }
     #challenge {
       background: #ebf2e9;
       border-radius: 7px;
@@ -367,6 +385,7 @@
     </nav>
   </header>
   <main>
+    <div id="mobileStudy" hidden></div>
     <section id="field">
       <div id="board"></div>
       <div id="notice" role="status">金点表示该暗子移动过。点击暗子可查看可能的身份。</div>
@@ -647,6 +666,15 @@
     const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", ...experimental];
     let trial = null;
     let challenge = null;
+    function placeStudy() {
+      const top = $("mobileStudy");
+      const study = $("study");
+      const above = window.innerWidth <= 780 && !$("challenge").hidden && !study.hidden;
+      top.hidden = !above;
+      if (above && study.parentNode !== top) top.append(study);
+      if (!above && study.parentNode === top) $("play").before(study);
+    }
+    window.addEventListener("resize", placeStudy);
     function render(s) {
       state = s;
       selected = null;
@@ -669,6 +697,7 @@
       const opponent = $("model").value;
       const canChallenge = !$("study").hidden && challenges.includes(opponent);
       $("challenge").hidden = !canChallenge || challenge !== opponent;
+      placeStudy();
       $("trial").hidden = !trial || !canChallenge || !!challenge || opponent === trial;
       $("invite").hidden = !canChallenge || challenge === opponent;
       if (canChallenge) {

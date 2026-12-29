@@ -154,6 +154,9 @@ class EntryReplies(nn.Module):
         )
         self.head = nn.Sequential(nn.Linear(64, 32), nn.SiLU(), nn.Linear(32, 1))
 
+    def features(self, actor, views):
+        return inputs(actor, views, exact=self.exact)
+
     def forward(self, x, legal):
         if self.local:
             # Same architecture and initialization, no counterfactual routes.
@@ -171,7 +174,7 @@ def advance(actor, student, sims):
         return
     views = [s.decision() for s in live]
     unique = list(dict.fromkeys(views))
-    choice = student(*inputs(actor, unique, exact=student.exact)).argmax(1).tolist()
+    choice = student(*student.features(actor, unique)).argmax(1).tolist()
     actions = {v: v.actions[i] for v, i in zip(unique, choice, strict=True)}
     for s, v in zip(live, views, strict=True):
         s.move(actions[v])
