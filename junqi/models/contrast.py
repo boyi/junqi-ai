@@ -77,6 +77,10 @@ def rollout(actor, v, moves, *, tag="paired063", full_through=1):
                     scores = probabilities(actor, view)
                     cache[view] = view.actions[scores.index(max(scores))]
                 sim.move(cache[view])
+        elif ply <= 4 and getattr(actor.search, "entry_replies", None) is not None:
+            from junqi.models.entry_replies import advance
+
+            advance(actor, actor.search.entry_replies, sims)
         else:
             continue_games(actor.search.replies if ply <= 3 else actor, sims)
         if ply not in (2, 4, 8):

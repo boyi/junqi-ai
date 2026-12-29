@@ -41,9 +41,10 @@ def exchange(rank, candidates):
     return (remove + survive) / total, survive / total
 
 
-def assess(v):
+def assess(v, *, known=None):
     """Return trainable features and a nonempty subset of the legal actions."""
-    known = possibilities(v.history)
+    if known is None:
+        known = possibilities(v.history)
     board = v.board
     targets = [j for j in (1, 3) if board[j] == -12 or 12 in known.get(j, ())]
     if -12 in board:
