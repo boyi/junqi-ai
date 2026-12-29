@@ -653,7 +653,7 @@ class Search:
                 if self.refuge is not None:
                     from junqi.search.refuge import reconsider as refuge
 
-                    return refuge(self, v, result, prior)
+                    return refuge(self, v, result, prior, actor=actor)
                 if self.shelter is not None:
                     from junqi.search.shelter import reconsider as shelter
 

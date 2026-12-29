@@ -1,6 +1,6 @@
-"""Check a last mobile piece's retreat against all replies in sampled armies."""
+"""Check retreats and two-piece attacks against replies in sampled armies."""
 
-from junqi._engine import defence_lines
+from junqi._engine import defence_lines, joint_defence, third_defence
 from junqi.envs.game import BASES
 from junqi.search.attack import prove
 from junqi.search.blockade import analyze
@@ -10,20 +10,24 @@ from junqi.search.rescue import Defence
 from junqi.search.safety import choices
 
 DRAWS = 16
-MODES = ("common", "immediate", "separate")
+FOLLOW = ("follow", "guarded", "tie")
+RESERVE = ("reserve", *FOLLOW)
+JOINT = ("joint", *RESERVE)
+MODES = ("common", "immediate", "separate", *JOINT)
 
 
-def eligible(v, move):
-    return (
-        len(v.actions) > 1
-        and v.quiet < 69
-        and v.board[move[1]] == 0
-        and mobile(v.board, 0) == 1
-    )
+def eligible(v, move, mode="common"):
+    if len(v.actions) < 2 or v.quiet >= 69:
+        return False
+    if v.board[move[1]] == 0:
+        return mobile(v.board, 0) == 1
+    # A surviving officer can be permanently boxed in by the flag and a
+    # mine. Count pieces with a legal move, not nominally mobile ranks.
+    return mode in RESERVE and len({i for i, _ in v.actions}) == 2
 
 
-def alternatives(v, move):
-    if not eligible(v, move):
+def alternatives(v, move, mode="common"):
+    if not eligible(v, move, mode):
         return []
     proof = Defence(v)
     g = proof.guard
@@ -34,6 +38,10 @@ def alternatives(v, move):
         return []
     pool = choices(v, guard=g) - losses - g.hangs - {move}
     pool = sorted(m for m in pool if m[1] not in BASES and v.board[m[1]] == 0)
+    if v.board[move[1]] != 0:
+        if g.mates or move[1] in BASES:
+            return []
+        pool = sorted(proof.check([m for m in pool if m not in g.waste], 2, True))
     if not pool:
         return []
     old = analyze(v, move)
@@ -100,10 +108,33 @@ def common_cover(v, move, rows, lost):
     return defence_lines(v.board, merged, v.quiet, [move], 2, True)[0]
 
 
+def break_tie(v, rows, moves, candidates, immediate, losses):
+    # Both quiet retreats already have a two-turn public plan. Third-turn
+    # results are a per-army risk estimate, not a common strategy.
+    first, second = sorted(candidates, reverse=True)[:2]
+    a, b = first[-1], second[-1]
+    if (
+        first[:2] != second[:2]
+        or not immediate[b] <= immediate[a]
+        or losses[a] != losses[b]
+    ):
+        return a
+    gain = [0, 0]
+    for i, mask in enumerate(rows):
+        if i in losses[a]:
+            continue
+        old, new = third_defence(v.board, mask, v.quiet, [moves[a], moves[b]])
+        if old is not False and new is not True:
+            return a
+        if old is False and new is True:
+            gain[i // DRAWS] += 1
+    return b if min(gain) >= 4 else a
+
+
 def evaluate(search, v, move, prior, mode):
     if mode not in MODES:
         raise ValueError("unknown refuge mode")
-    options = alternatives(v, move)
+    options = alternatives(v, move, mode)
     if not options:
         return None
     moves = [move, *options]
@@ -122,23 +153,47 @@ def evaluate(search, v, move, prior, mode):
         change = [a - b for a, b in zip(before, counts(losses[j]), strict=True)]
         if min(change) < 4:
             continue
-        if mode == "common" and not common_cover(v, other, rows, losses[j]):
-            vetoes.append(j)
-            continue
+        if (mode == "common" or mode in JOINT) and not common_cover(
+            v, other, rows, losses[j]
+        ):
+            # The cell-wise union adds armies we did not draw. Check
+            # the actual sampled combinations before rejecting a move.
+            live = [r for i, r in enumerate(rows) if i not in losses[j]]
+            if (
+                mode == "common"
+                or not live
+                or not joint_defence(v.board, live, v.quiet, other)[0]
+            ):
+                vetoes.append(j)
+                continue
         idx = v.actions.index(other)
         candidates.append((min(change), sum(change), prior[idx], -idx, j))
+    selected = max(candidates)[-1] if candidates else 0
+    if mode == "tie" and len(candidates) > 1 and not v.board[move[1]]:
+        selected = break_tie(v, rows, moves, candidates, immediate, losses)
     return {
         "moves": moves,
         "immediate": list(map(counts, immediate)),
         "losses": list(map(counts, losses)),
         "vetoes": vetoes,
-        "selected": max(candidates)[-1] if candidates else 0,
+        "selected": selected,
     }
 
 
-def reconsider(search, v, result, prior):
-    move = v.actions[result.index(max(result))]
+def next_plan(search, actor, v, move, prior):
+    """The follow-up wins ties over starting a different two-turn plan."""
     plan = evaluate(search, v, move, prior, search.refuge)
+    if search.refuge not in FOLLOW or (plan and plan.get("unavailable")):
+        return plan
+    from junqi.search.follow import continuation
+
+    target = plan["moves"][plan["selected"]] if plan and plan["selected"] else move
+    return continuation(search, actor, v, move, target, prior) or plan
+
+
+def reconsider(search, v, result, prior, *, actor=None):
+    move = v.actions[result.index(max(result))]
+    plan = next_plan(search, actor, v, move, prior)
     if not plan or not plan["selected"]:
         return result
     other = plan["moves"][plan["selected"]]

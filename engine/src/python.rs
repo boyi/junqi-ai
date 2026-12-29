@@ -70,6 +70,29 @@ fn forced_lines(
 }
 
 #[pyfunction]
+#[pyo3(signature = (board, ranks, quiet, proposal, observed=None))]
+fn joint_defence(
+    board: Board,
+    ranks: Vec<[u16; 60]>,
+    quiet: usize,
+    proposal: Action,
+    observed: Option<Event>,
+) -> PyResult<(bool, Vec<Action>)> {
+    forcing::defence::joint::certify(board, ranks, quiet, proposal, observed)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn third_defence(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    proposals: [Action; 2],
+) -> PyResult<[Option<bool>; 2]> {
+    forcing::defence::joint::third(board, ranks, quiet, proposals).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn defence_lines(
     board: Board,
     ranks: [u16; 60],
@@ -230,6 +253,8 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(joint_defence, m)?)?;
+    m.add_function(wrap_pyfunction!(third_defence, m)?)?;
     m.add_function(wrap_pyfunction!(attack_support, m)?)?;
     m.add_function(wrap_pyfunction!(opportunities, m)?)?;
     m.add_function(wrap_pyfunction!(armies, m)?)?;
