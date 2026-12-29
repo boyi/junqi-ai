@@ -518,6 +518,22 @@ class Search:
             if self.recapture is None or self.recapture[0] != "average":
                 raise ValueError("breadth requires the averaged 067 reply policy")
             self.breadth = restore_breadth(payload["breadth068"])
+        self.threats = payload.get("threats069")
+        if "threats069" in payload:
+            if self.threats == "defence":
+                if (
+                    self.engagement is None
+                    or self.recheck_entry
+                    or self.commitment is not None
+                    or self.contrast is not None
+                ):
+                    raise ValueError("defensive comparison requires the 061 control")
+            elif (
+                self.threats not in ("remote", "full")
+                or not self.breadth
+                or self.breadth[0] != "guarded"
+            ):
+                raise ValueError("reply verification requires guarded 068S")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -592,6 +608,10 @@ class Search:
                     if needs_recheck(v, result):
                         return reference(self).refine(actor, v, prior)
                 result = pursuit(self, actor, v, result)
+                if self.threats == "defence":
+                    from junqi.search.threats import reconsider as defend
+
+                    return defend(actor, v, result)
                 if self.contrast is not None:
                     from junqi.search.contrast import reconsider as pair
 

@@ -63,7 +63,7 @@ def references(reference):
     return saved
 
 
-def swaps(item, models, reference, duels=DUELS):
+def swaps(item, models, reference, duels=DUELS, *, eligible=None):
     offset, board = item
 
     @lru_cache(maxsize=4096)
@@ -84,7 +84,13 @@ def swaps(item, models, reference, duels=DUELS):
             t = len(v.history)
             e = r["events"][t]
             original = rotate(e[1:3], e[0])
-            if player == "base" or original not in routes(v):
+            if player == "base":
+                return original
+            if eligible is None:
+                possible = original in routes(v)
+            else:
+                possible = eligible(player, v, original)
+            if not possible:
                 return original
             if predict("base", v) != original:
                 raise ValueError("reference decision did not reproduce")
