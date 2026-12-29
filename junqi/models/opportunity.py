@@ -111,10 +111,10 @@ def features(v, ev):
 class RankNet(nn.Module):
     """Shared per-piece encoder, game context and inventory normalization."""
 
-    def __init__(self):
+    def __init__(self, width=WIDTH):
         super().__init__()
         self.enc = nn.Sequential(
-            nn.Linear(WIDTH, 48), nn.SiLU(), nn.Linear(48, 32), nn.SiLU()
+            nn.Linear(width, 48), nn.SiLU(), nn.Linear(48, 32), nn.SiLU()
         )
         self.head = nn.Sequential(nn.Linear(64, 48), nn.SiLU(), nn.Linear(48, 12))
 

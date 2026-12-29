@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from random import Random
 
@@ -32,6 +33,29 @@ def half(rng, validation):
             return army
 
 
+def mixed_half(rng, validation):
+    """Independent style and coverage draws per side, before split assignment."""
+    family = rng.randrange(4)
+    if family == 0:
+        style = "random"
+    elif family == 1:
+        style = rng.choice(LAYOUTS[1:])
+    else:
+        style = rng.choice(("screen", "reserve"))
+    n = rng.randint(1, 3) if family == 3 else 0
+    while True:
+        army = formation(rng.getrandbits(64), 0)[30:]
+        arrange(army, style, rng)
+        if n:
+            flag = army.index(12)
+            guards = (flag - 1, flag + 1, flag - 5)
+            spare = sorted(set(range(20, 30)) - set(guards) - {26, 28})
+            for i, j in zip(rng.sample(guards, n), rng.sample(spare, n), strict=True):
+                army[i], army[j] = army[j], army[i]
+        if bucket(army) in ([8] if validation else range(8)):
+            return army
+
+
 def init(model):
     global fast
     torch.set_num_threads(1)
@@ -39,13 +63,14 @@ def init(model):
     del fast.search
 
 
-def batch(job):
+def batch(job, *, mixed=False):
     seed, valid, first_id, size = job
     rng = Random(seed)
     torch.manual_seed(seed)
     tables = []
     for i in range(size):
-        a, b = half(rng, valid), half(rng, valid)
+        draw = mixed_half if mixed else half
+        a, b = draw(rng, valid), draw(rng, valid)
         board = [-r for r in reversed(b)] + a
         tables.append(Table(first_id + i, board, rng.randrange(2), ("fast", "fast")))
     play(tables, {"fast": fast}, rng, sample=bool(seed % 2))
@@ -55,7 +80,7 @@ def batch(job):
     return rows
 
 
-def generate(model, out, workers, batches, validation, seed):
+def generate(model, out, workers, batches, validation, seed, mixed=False):
     if min(workers, batches, validation) < 1:
         raise ValueError("positive batch counts and worker count required")
     out.mkdir(parents=True, exist_ok=False)
@@ -66,7 +91,7 @@ def generate(model, out, workers, batches, validation, seed):
             (seed + i, i >= batches, size * i + 1, size)
             for i in range(batches + validation)
         ]
-        for i, rows in enumerate(pool.map(batch, jobs)):
+        for i, rows in enumerate(pool.map(partial(batch, mixed=mixed), jobs)):
             for r in rows:
                 b = r["initial"]
                 key = min(tuple(b), tuple(-x for x in reversed(b)))
@@ -86,4 +111,5 @@ if __name__ == "__main__":
     p.add_argument("--batches", type=int, default=256)
     p.add_argument("--validation", type=int, default=64)
     p.add_argument("--seed", type=int, default=560400)
+    p.add_argument("--mixed", action="store_true")
     generate(**vars(p.parse_args()))

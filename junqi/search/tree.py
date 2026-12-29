@@ -386,6 +386,20 @@ class Search:
             self.opportunity is None or self.replace_ranks or type(self.protect_ties) is not bool
         ):
             raise ValueError("tie protection requires selective opportunity model")
+        self.pursuit = None
+        if "pursuit059" in payload or "extend059" in payload:
+            from junqi.models.formation import restore_into
+            from junqi.models.pursuit import network
+
+            if not self.protect_ties or type(payload.get("extend059")) is not bool:
+                raise ValueError("pursuit requires the 058S control and a boolean mode")
+            self.pursuit = restore_into(network(), payload.get("pursuit059"))
+            self.follow_raid = payload["extend059"]
+        self.clear_raid = "clear059" in payload
+        if self.clear_raid and (
+            self.pursuit is None or payload["clear059"] is not True
+        ):
+            raise ValueError("clear approach requires pursuit")
         self.keep_capture = bool(payload.get("keep_capture044", False))
         if self.keep_capture and self.advantage is None:
             raise ValueError("keeping a capture requires advantage")
@@ -450,7 +464,12 @@ class Search:
         if self.opportunity is not None and allow_rescue:
             from junqi.search.opportunity import reconsider
 
-            return reconsider(self, actor, v, result, prior)
+            result = reconsider(self, actor, v, result, prior)
+            if self.pursuit is not None:
+                from junqi.search.pursuit import reconsider as pursuit
+
+                return pursuit(self, actor, v, result)
+            return result
         if self.last_exit and allow_rescue:
             from junqi.search.blockade import reconsider
 

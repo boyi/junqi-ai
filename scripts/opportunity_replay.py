@@ -41,9 +41,9 @@ def inspect(v, models):
     return chosen, info
 
 
-def audit(path, models, cache):
+def audit(path, models, cache, *, duels=DUELS, inspector=inspect, control="control"):
     duel = path.parents[1].name
-    new, old = DUELS[duel]
+    new, old = duels[duel]
     forks = []
     rows = list(records(path))
     for e in changes(rows):
@@ -51,7 +51,7 @@ def audit(path, models, cache):
         v = decision(r, e["t"])
         key = ("info", v)
         if key not in cache:
-            cache[key] = inspect(v, models)
+            cache[key] = inspector(v, models)
         chosen, info = cache[key]
         moves = [chosen[old], chosen[new]]
         if moves != list(map(tuple, e["ms"])):
@@ -65,7 +65,7 @@ def audit(path, models, cache):
         for m in moves:
             key = ("line", v, tuple(b), m)
             if key not in cache:
-                cache[key] = finish(b, v, m, models["control"], models["control"])
+                cache[key] = finish(b, v, m, models[control], models[control])
             replay_line(b, v, m, cache[key])
             lines.append(cache[key])
         forks.append(dict(**e, chosen=chosen, info=info, actual=actual, lines=lines))
