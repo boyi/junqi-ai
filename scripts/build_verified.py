@@ -43,6 +43,9 @@ def build(
     conditional=False,
     confirm_rear=False,
     keep_mobile=False,
+    contest=None,
+    positive=False,
+    camp_route=False,
 ):
     data = source.read_bytes()
     if (
@@ -79,6 +82,22 @@ def build(
         raise ValueError("rear confirmation requires 054")
     if type(keep_mobile) is not bool or (keep_mobile and army is None):
         raise ValueError("mobility preservation requires 053")
+    if type(positive) is not bool or (positive and contest is None):
+        raise ValueError("positive threshold requires the 055 critic")
+    if type(camp_route) is not bool or (camp_route and (contest is None or positive)):
+        raise ValueError("camp route requires the 055 control")
+    if camp_route:
+        payload["camp_route055"] = True
+    if positive:
+        payload["positive055"] = True
+    if contest is not None:
+        from junqi.models.contest import Contest
+        from junqi.models.formation import restore_into
+
+        if not keep_mobile or conditional:
+            raise ValueError("contest requires the 054H control")
+        params = torch.load(contest, map_location="cpu", weights_only=True)
+        payload["contest055"] = restore_into(Contest(), params).state_dict()
     if keep_mobile:
         payload["keep_mobile054"] = True
     if conditional:
@@ -253,5 +272,14 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--keep-mobile", action="store_true", help="054H avoid non-flag HQ entries"
+    )
+    parser.add_argument("--contest", type=Path, help="055 paired attack critic")
+    parser.add_argument(
+        "--positive", action="store_true", help="055P require gain above zero"
+    )
+    parser.add_argument(
+        "--camp-route",
+        action="store_true",
+        help="055R open and follow an engineer route",
     )
     build(**vars(parser.parse_args()))
