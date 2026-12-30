@@ -377,10 +377,52 @@
         font-size: 19px;
       }
     }
+    /* The dedicated challenge reuses the standard board and transport. */
+    .duel #review, .duel #live, .duel #challenge, .duel #sideOptions,
+    .duel #modelOptions, .duel #trial, .duel #invite, .duel #study, .duel #begin {
+      display: none !important;
+    }
+    .duel #duelHome { color: #f2dfb4; font-size: 14px; text-underline-offset: 4px; }
+    #duelPanel {
+      background: #fffdf6;
+      border: 1px solid #d6d6c6;
+      border-radius: 13px;
+      margin: 0 0 18px;
+      overflow: hidden;
+    }
+    #duelPanel p { margin: 0; }
+    #duelPanel .duelHead { background: #e2eadf; padding: 13px 16px; }
+    #duelRound { font: bold 22px "Songti SC", serif; }
+    #duelScore { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+    #duelScore b { font-size: 22px; font-variant-numeric: tabular-nums; }
+    #duelSeat { margin-top: 5px !important; color: #335344; }
+    #duelNote, #duelEntry { padding: 12px 16px; font-size: 14px; }
+    #duelEntry p { color: #46554b; font-size: 13px; line-height: 1.6; }
+    #duelStart { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin-top: 12px; }
+    #duelStart button { min-height: 45px; padding: 7px 4px; font-size: 14px; }
+    #duelStart button:focus-visible { outline: 3px solid #a8650d; outline-offset: 2px; }
+    #duelPanel #play { padding: 0 16px 13px; }
+    #duelPanel #play:empty { display: none; }
+    #duelPanel #rematch { background: #205544; color: white; }
+    #duelPanel #new { background: transparent; border: 0; padding: 3px; font-size: 13px; }
+    #duelPanel #new:disabled { opacity: .5; }
+    .duel #subtitle { overflow-wrap: anywhere; }
+    .duel #duelPanel .issue { color: #9b3222; font-weight: 600; }
+    @media (max-width: 780px) {
+      #duelPanel { width: min(100%, 500px); margin: 0 0 4px; }
+      #duelPanel .duelHead, #duelNote, #duelEntry { padding: 9px 12px; }
+      #duelPanel #play { padding: 0 12px 8px; }
+      #duelRound, #duelScore b { font-size: 18px; }
+      #duelSeat, #duelScore { font-size: 13px; }
+      #duelStart { margin-top: 8px; }
+      .duel main { padding-top: 10px; }
+      .duel #field { width: min(100%, 46vh); }
+    }
   </style>
   <header>
     <nav>
       <h1><i>軍</i>双人暗棋<span>陆战棋</span></h1>
+      <a id="duelHome" hidden href="./">普通对局 ↗</a>
       <button id="live" class="active">人机对局</button><button id="review">棋谱复盘</button>
     </nav>
   </header>
@@ -391,6 +433,23 @@
       <div id="notice" role="status">金点表示该暗子移动过。点击暗子可查看可能的身份。</div>
     </section>
     <aside>
+      <section id="duelPanel" hidden aria-label="两局换边挑战">
+        <div class="duelHead">
+          <div class="row">
+            <strong id="duelRound"></strong>
+            <div id="duelScore">你 <b id="points">0 比 0</b> 061</div>
+          </div>
+          <p id="duelSeat"></p>
+        </div>
+        <div id="duelEntry" hidden>
+          <p id="disclosure">每局自愿选择，仅限本人对弈。参加后保存匿名浏览器编号、执方和先手，完局后记录双方布阵、走法和结果。仅用于改进与评估 AI，棋谱不公开。</p>
+          <div id="duelStart">
+            <button id="join" aria-describedby="disclosure">参加评估并开局</button>
+            <button id="guest" aria-describedby="disclosure">不参加，直接开局</button>
+          </div>
+        </div>
+        <p id="duelNote" hidden role="status"></p>
+      </section>
       <div class="row">
         <h2 id="title">布阵</h2>
         <small id="counter"></small>
@@ -666,7 +725,58 @@
     const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", ...experimental];
     let trial = null;
     let challenge = null;
+    const duel = location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
+    let gameOne = null;
+    let optedIn = false;
+    const pointsFor = (s) => s.result[0] === 2 ? 0.5 : Number(s.result[0] === s.side);
+    function placeDuel() {
+      const panel = $("duelPanel");
+      const before = window.innerWidth <= 780 ? $("field") : $("title").parentElement;
+      if (panel.nextElementSibling !== before) before.before(panel);
+    }
+    function drawDuel(s) {
+      const live = ending || s;
+      const final = !!live.result;
+      const total = Number(gameOne !== null) + Number(final);
+      const pts = (gameOne ?? 0) + (final ? pointsFor(live) : 0);
+      const done = total === 2;
+      $("duelPanel").hidden = false;
+      $("duelRound").textContent = done ? "两局结束" : gameOne === null ? "第一局" : "第二局";
+      $("points").textContent = pts + " 比 " + (total - pts);
+      const seat = colors[live.side] + " · " + (live.side === +liveOptions.first ? "你先手" : "电脑先手");
+      const detail = s.setup ? (gameOne === null ? "下一局换边换先手" : "已换边，双方重新布阵")
+        : done ? (pts > 1 ? "你赢得挑战" : pts < 1 ? "电脑赢得挑战" : "双方战平")
+        : final ? "下一局换边换先手" : "和棋各得半分";
+      $("duelSeat").textContent = seat + "　" + detail;
+      $("duelEntry").hidden = !s.setup || needsSync;
+      $("new").hidden = final;
+      if (!final && !s.setup) $("new").textContent = "放弃本局";
+      $("rematch").textContent = done ? "再挑战两局" : "换边下第二局";
+      const note = $("duelNote");
+      note.hidden = s.setup && !needsSync;
+      note.classList.toggle("issue", !!live.record_error || needsSync);
+      note.textContent = needsSync ? "对局状态未确认，请重新同步。"
+        : live.record_error ? "本局未能完整记录，仍可正常对弈。"
+        : optedIn ? (final ? "本局已记录。感谢参与。" : "本局已参加评估。")
+        : "本局未参加评估。";
+      if (final && !watching) note.textContent += " 开新局前可回看本局。";
+      placeDuel();
+    }
+    function drawSides() {
+      const bits = window.crypto.getRandomValues(new Uint8Array(2));
+      $("side").value = String(bits[0] & 1);
+      $("first").value = String(bits[1] & 1);
+    }
+    if (duel) {
+      document.documentElement.classList.add("duel");
+      document.title = "两局换边挑战 · 双人暗棋 061";
+      if (location.protocol === "http:") $("disclosure").textContent += "当前连接未加密。";
+      $("duelHome").hidden = false;
+      $("duelPanel").append($("play"));
+      window.addEventListener("resize", placeDuel);
+    }
     function placeStudy() {
+      if (duel) return;
       const top = $("mobileStudy");
       const study = $("study");
       const above = window.innerWidth <= 780 && !$("challenge").hidden && !study.hidden;
@@ -724,6 +834,7 @@
       $("quiet").textContent = "无交战 " + s.quiet + " / 70 手";
       renderHistory(s.events);
       $("analysis").hidden = !reviewing;
+      if (duel) drawDuel(s);
       if (!reviewing && !watching) return;
       $("timeline").max = s.total;
       $("timeline").value = s.events.length;
@@ -794,7 +905,7 @@
     function setBusy(value) {
       busy = value;
       $("board").setAttribute("aria-busy", String(value));
-      for (const id of ["new", "begin", "side", "model", "first", "full", "sync", "watch", "rematch", "volunteer"])
+      for (const id of ["new", "begin", "join", "guest", "side", "model", "first", "full", "sync", "watch", "rematch", "volunteer"])
         $(id).disabled = value;
       $("review").disabled = value || watching || needsSync || !$("exp").options.length;
       $("sync").hidden = !needsSync;
@@ -832,6 +943,10 @@
           model: $("model").value,
           ...extra,
         });
+        if (duel && op === "new") {
+          if (ending) gameOne = gameOne === null ? pointsFor(ending) : null;
+          optedIn = false;
+        }
         confirmGame(s);
       } catch (error) {
         // A timeout can occur after the server has made both moves. Read
@@ -1006,14 +1121,26 @@
         mode(true);
       }
     };
-    $("new").onclick = () => request("new");
-    $("rematch").onclick = () => {
-      if (!ending || busy || reviewing || watching) return;
-      $("first").value = String(1 - Number(liveOptions.first));
+    $("new").onclick = () => {
+      if (duel && (needsSync || (state && !state.setup)) &&
+          !window.confirm("要放弃本局并重新布阵吗？已参加评估的开局会计为未完成。")) return;
       return request("new");
     };
-    $("begin").onclick = () => {
-      if ($("study").hidden || !$("volunteer").checked) return request("begin");
+    $("rematch").onclick = () => {
+      if (!ending || busy || reviewing || watching) return;
+      if (duel) {
+        if (gameOne === null) {
+          // Keeping the starting colour fixed swaps initiative when the player changes colour.
+          $("side").value = String(1 - Number(liveOptions.side));
+          $("first").value = liveOptions.first;
+        } else drawSides();
+      } else $("first").value = String(1 - Number(liveOptions.first));
+      return request("new");
+    };
+    function beginGame(participate) {
+      if (!state?.setup || busy || needsSync || watching || reviewing) return;
+      optedIn = false;
+      if (!participate) return request("begin");
       // Create a browser code only after explicit consent. Never reuse a match token.
       const key = "junqi-volunteer";
       try {
@@ -1023,12 +1150,22 @@
           participant = Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
           window.localStorage.setItem(key, participant);
         }
+        optedIn = true;
         return request("begin", { volunteer: true, participant });
       } catch {
         $("volunteer").checked = false;
-        showError("无法保存匿名编号。再次确认可直接开局，不参加评估。");
+        const message = duel ? "无法保存匿名编号。请允许本地存储后重试，或选择不参加。" : "无法保存匿名编号。再次确认可直接开局，不参加评估。";
+        showError(message);
+        if (duel) {
+          $("duelNote").textContent = message;
+          $("duelNote").hidden = false;
+          $("duelNote").classList.add("issue");
+        }
       }
-    };
+    }
+    $("begin").onclick = () => beginGame(!duel && !$("study").hidden && $("volunteer").checked);
+    $("join").onclick = () => duel && beginGame(true);
+    $("guest").onclick = () => duel && beginGame(false);
     $("sync").onclick = () => request("show");
     $("watch").onclick = () => watch(true);
     $("finish").onclick = () => watch(false);
@@ -1078,6 +1215,16 @@
         for (let e of data.logs) $("exp").add(new Option(e, e));
         if (data.logs.includes(preferred)) $("exp").value = preferred;
         setBusy(false);
+        if (duel) {
+          if (!data.models.includes("TACTIC-061")) {
+            setBusy(true);
+            showError("当前没有 061 对手，请返回普通对局。");
+            return;
+          }
+          challenge = $("model").value = "TACTIC-061";
+          drawSides();
+          return mode(false);
+        }
         const params = new URLSearchParams(location.search);
         const log = params.get("log");
         if (!data.logs.includes(log)) {
