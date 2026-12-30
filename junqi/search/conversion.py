@@ -29,11 +29,13 @@ class Estimate(NamedTuple):
     new_score: float
 
 
-def candidates(v, old, *, screen=None):
+def candidates(v, old, *, screen=None, extended=False):
     check(v)
     if old not in v.actions:
         raise ValueError("illegal proposal")
-    if v.board[old[1]] or sum(r < 0 for r in v.board) > 7:
+    if extended and screen is None:
+        raise ValueError("extended search requires a capture check")
+    if v.board[old[1]] or sum(r < 0 for r in v.board) > (10 if extended else 7):
         return
     targets = [
         m
@@ -43,9 +45,10 @@ def candidates(v, old, *, screen=None):
     if not targets:
         return
     ev = Evidence(v.history, stable_sampling=True)
-    low, high = mobility_bounds(ev)
-    if low > 2 or mobile(v.board, 0) <= high:
-        return
+    if not extended:
+        low, high = mobility_bounds(ev)
+        if low > 2 or mobile(v.board, 0) <= high:
+            return
     g = Guard(v, ev)
     if g.danger or g.forced or terminal_moves(v, g)[0]:
         return

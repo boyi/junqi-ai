@@ -10,7 +10,7 @@ import torch
 from junqi.agents.inference import probabilities
 from junqi.envs.game import BASES, Memory, private_setup, rotate
 from junqi.models.policy import load_actor
-from junqi.search import protected
+from junqi.search import after_score, protected
 from junqi.search.conversion import forecasts, pick, refine
 from junqi.search.paired_reply import check
 from junqi.search.tree import Simulation
@@ -26,19 +26,22 @@ from scripts.window_audit import worlds
 
 MODES = ("convert", "strict", "cautious")
 PROTECTED = ("secure", "press")
+AFTER = ("plain", "paired")
 
 
-def forecasts_for(v, old, guarded):
-    return (protected.reports if guarded else forecasts)(actor, v, old)
+def forecasts_for(v, old, mode):
+    if mode in AFTER:
+        return after_score.plans(actor, v, old, nets)
+    return (protected.reports if mode in PROTECTED else forecasts)(actor, v, old)
 
 
-def contexts(r):
+def contexts(r, *, limit=7):
     memories = [Memory(private_setup(r["initial"], p), p, r["first"]) for p in (0, 1)]
     for event in r["events"]:
         p = event[0]
         mem = memories[p]
         # Other cases cannot change the deterministic control's choice.
-        if not event[3] and sum(x < 0 for x in mem.board) <= 7:
+        if not event[3] and sum(x < 0 for x in mem.board) <= limit:
             v = mem.decision()
             if any(
                 v.moved[j] and v.board[j] < 0 and j not in BASES for _, j in v.actions
@@ -48,13 +51,42 @@ def contexts(r):
             m.push(event)
 
 
-def setup(base):
-    global actor
+def setup(base, values=None):
+    global actor, nets
     torch.set_num_threads(1)
     actor = load_actor(base)
+    nets = (
+        {
+            mode: after_score.restore(path)
+            for mode, path in zip(AFTER, values, strict=True)
+        }
+        if values
+        else {}
+    )
 
 
 def change(v, old, rows, mode):
+    if mode in AFTER:
+        action, detail = rows[mode]
+        if action == old:
+            return None
+        base = probabilities(actor, v)
+        if best(v, base) != old or not protected.capture_safe(v, action):
+            raise ValueError("unsafe or inconsistent original")
+        checks = 0
+        for _, b in worlds(v, 930015 + len(v.history)):
+            u = Simulation(b, v.history).decision()
+            if (
+                u != v
+                or probabilities(actor, u) != base
+                or forecasts_for(u, old, mode) != rows
+            ):
+                raise ValueError("hidden substitution changed estimates")
+            checks += 1
+        if checks != 2:
+            raise ValueError("missing alternate armies")
+        return {"old": old, "move": action, "t": len(v.history), "estimate": detail}
+
     if mode in PROTECTED:
         select, adjust = protected.select, protected.refine
         options = {"press": mode == "press"}
@@ -97,7 +129,7 @@ def finish(b, v, start, mode):
         check(u)
         m = choose(actor, u)
         if sim.game.current_player() == 0:
-            item = change(u, m, forecasts_for(u, m, mode in PROTECTED), mode)
+            item = change(u, m, forecasts_for(u, m, mode), mode)
             if item:
                 changes.append(item)
                 m = item["move"]
@@ -108,18 +140,26 @@ def finish(b, v, start, mode):
 
 
 def contest(row, *, modes=MODES):
-    if modes not in (MODES, PROTECTED):
+    if modes not in (MODES, PROTECTED, AFTER):
         raise ValueError("inconsistent mode group")
     games = []
     for f, r in enumerate(row["pair"]):
         done = set()
-        for p, v, logged in contexts(r):
+        for p, v, logged in contexts(r, limit=10 if modes == AFTER else 7):
             if all((p, m) in done for m in modes):
+                continue
+            if modes == AFTER and not any(
+                v.moved[j]
+                and j not in BASES
+                and v.board[j] == -13
+                and protected.capture_safe(v, (i, j))
+                for i, j in v.actions
+            ):
                 continue
             old = choose(actor, v)
             if old != logged:
                 raise ValueError("frozen control changed")
-            proposals = forecasts_for(v, old, modes == PROTECTED)
+            proposals = forecasts_for(v, old, modes[0])
             for mode in modes:
                 if (p, mode) in done:
                     continue
@@ -144,6 +184,8 @@ def contest(row, *, modes=MODES):
     result = {"key": row["key"], "games": games}
     if modes == PROTECTED:
         result["policy"] = "092"
+    elif modes == AFTER:
+        result["policy"] = "093"
     return result
 
 
@@ -171,14 +213,18 @@ def report(rows, outputs, modes=MODES):
         )
 
 
-def run(base, sources, target, workers, verify, guarded=False):
+def run(base, sources, target, workers, verify, guarded=False, values=None):
     from functools import partial
 
-    modes = PROTECTED if guarded else MODES
+    if values and guarded:
+        raise ValueError("choose one policy group")
+    modes = AFTER if values else PROTECTED if guarded else MODES
     if not verify:
         target.touch(exist_ok=False)
     rows = [row for path in sources for row in inputs(path)]
-    with ProcessPoolExecutor(workers, initializer=setup, initargs=(base,)) as pool:
+    with ProcessPoolExecutor(
+        workers, initializer=setup, initargs=(base, values)
+    ) as pool:
         played = pool.map(partial(contest, modes=modes), rows)
         if verify:
             for a, b in zip(played, records(target), strict=True):
@@ -198,4 +244,5 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--guarded", action="store_true", help="run both 092 variants")
+    parser.add_argument("--values", type=Path, nargs=2, metavar=("PLAIN", "PAIRED"))
     run(**vars(parser.parse_args()))
