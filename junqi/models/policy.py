@@ -195,7 +195,11 @@ def load_actor(path, device="cpu"):
     search = payload["kind"] in ("search", "guarded", "defended", "clearance", "endgame")
     actor = networks("informed" if search else payload["kind"])[0].to(device)
     actor.load_state_dict(payload["actor"])
-    if "intent085" in payload:
+    if "matched086" in payload:
+        from junqi.search.matched_plan import MatchedSearch
+
+        actor.search = MatchedSearch(payload)
+    elif "intent085" in payload:
         from junqi.search.intent_plan import IntentSearch
 
         actor.search = IntentSearch(payload)
