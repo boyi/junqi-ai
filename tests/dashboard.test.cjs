@@ -61,6 +61,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false, dr
     moved: Array(60).fill(false),
     events: [],
   };
+  if (!requests.length && query === "duel.html") return { el, requests };
   const initial = requests[0].data;
   if (!review) {
     assert.equal(requests[0].data.model, el("model").value);
@@ -453,4 +454,101 @@ test("only a mobile challenge moves the original voluntary checkbox above the bo
     assert(el("mobileStudy").hidden);
     assert(el("study").hidden);
   }
+});
+
+const duelModels = ["TACTIC-016", "TACTIC-061", "TACTIC-062"];
+
+test("duel swaps player colour and initiative together and keeps consent local to one game", async (t) => {
+  const { el, initial, requests, respond, base } = await page(t, {
+    models: duelModels, query: "duel.html?volunteer=true&participant=forged&challenge=062",
+  });
+  const win = el("guest").ownerDocument.defaultView;
+  assert.equal(initial.model, "TACTIC-061");
+  assert.equal(win.localStorage.length, 0);
+  assert.equal(el("duelPanel").hidden, false);
+  assert.match(el("disclosure").textContent, /未加密/);
+  assert.equal(el("duelEntry").hidden, false);
+  el("join").click();
+  el("guest").click();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].data.volunteer, true);
+  assert.match(requests[0].data.participant, /^[a-f0-9]{32}$/);
+  assert.equal(requests[0].data.participant, win.localStorage.getItem("junqi-volunteer"));
+  const end = { ...base, side: initial.side, setup: false, result: [initial.side, "flag"], opening: base.cells };
+  await respond("begin", end);
+  assert.match(el("duelNote").textContent, /已记录/);
+  assert.equal(el("points").textContent, "1 比 0");
+  assert.equal(el("rematch").hidden, false);
+  for (const failure of [true, false]) {
+    el("rematch").click();
+    const req = requests[0].data;
+    assert.equal(req.side, 1 - initial.side);
+    assert.equal(req.first, initial.first);
+    assert(!("participant" in req || "volunteer" in req));
+    if (failure) {
+      await respond("new", { error: "重试" }, 400);
+      assert.equal(el("duelRound").textContent, "第一局");
+    } else await respond("new", { ...base, side: req.side, token: "next" });
+    assert.equal(el("points").textContent, "1 比 0");
+  }
+  assert.equal(el("duelRound").textContent, "第二局");
+  assert.equal(el("duelEntry").hidden, false);
+  el("guest").click();
+  assert(!("participant" in requests[0].data || "volunteer" in requests[0].data));
+  assert.equal(requests[0].data.token, "next");
+  await respond("begin", { ...end, side: 1 - initial.side, result: [2, "quiet"] });
+  assert.equal(el("points").textContent, "1.5 比 0.5");
+  assert.match(el("duelNote").textContent, /未参加/);
+  assert.equal(el("duelRound").textContent, "两局结束");
+  el("watch").click();
+  assert.equal(el("play").hidden, true);
+  assert.equal(el("points").textContent, "1.5 比 0.5");
+  el("finish").click();
+  el("rematch").click();
+  await respond("new", base);
+  assert.equal(el("points").textContent, "0 比 0");
+  assert.equal(el("duelRound").textContent, "第一局");
+});
+
+test("duel offers guest play if storage is unavailable without silently changing consent", async (t) => {
+  const { el, requests, respond, base } = await page(t, { models: duelModels, query: "?duel=061" });
+  const win = el("join").ownerDocument.defaultView;
+  Object.defineProperty(win, "localStorage", { get() { throw Error("disabled"); } });
+  el("join").click();
+  assert.equal(requests.length, 0);
+  assert.match(el("duelNote").textContent, /无法保存/);
+  el("guest").click();
+  assert(!("participant" in requests[0].data || "volunteer" in requests[0].data));
+  await respond("begin", { ...base, setup: false });
+  assert.match(el("duelNote").textContent, /未参加/);
+  assert.equal(el("duelEntry").hidden, true);
+  win.confirm = () => false;
+  el("new").click();
+  assert.equal(requests.length, 0);
+});
+
+test("duel reads back uncertain writes before allowing a new choice and reports record failure", async (t) => {
+  const { el, requests, respond, base } = await page(t, { models: duelModels, query: "duel.html" });
+  el("join").click();
+  requests.shift().reject(Error("timeout"));
+  await flush();
+  assert.deepEqual(requests[0].data, { op: "show", token: "match" });
+  requests.shift().reject(Error("timeout"));
+  await flush();
+  assert.equal(el("duelEntry").hidden, true);
+  assert.match(el("duelNote").textContent, /未确认/);
+  el("join").click();
+  el("guest").click();
+  assert.equal(requests.length, 0);
+  el("sync").click();
+  await respond("show", { ...base, setup: false, record_error: true });
+  assert.equal(el("duelEntry").hidden, true);
+  assert.match(el("duelNote").textContent, /未能完整记录/);
+});
+
+test("duel does not substitute a different opponent when 061 is missing", async (t) => {
+  const { el, requests } = await page(t, { query: "duel.html", models: ["rule"] });
+  assert.equal(requests.length, 0);
+  assert.equal(el("duelPanel").hidden, true);
+  assert.match(el("notice").textContent, /没有 061/);
 });
