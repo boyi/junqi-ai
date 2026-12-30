@@ -197,7 +197,7 @@ class Service:
             # A replay folder cannot install or replace a challenge checkpoint.
             if (
                 folder.name not in OPTIONAL
-                and folder.name not in ("TACTIC-082Q", "TACTIC-083", "TACTIC-084", "TACTIC-085", "TACTIC-086", "TACTIC-087")
+                and folder.name not in ("TACTIC-082Q", "TACTIC-083", "TACTIC-084", "TACTIC-085", "TACTIC-086", "TACTIC-087", "TACTIC-088")
                 and (folder / "actor.pt").is_file()
             ):
                 self.files[folder.name] = folder / "actor.pt"
