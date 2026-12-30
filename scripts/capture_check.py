@@ -12,7 +12,7 @@ from junqi.search.sampling import match, opening
 from junqi.search.tree import Simulation
 from junqi.training.branches import decision
 from junqi.training.storage import records
-from scripts.convert_trial import PROTECTED
+from scripts.convert_trial import AFTER, PROTECTED
 from scripts.deadline_pairs import inputs
 
 
@@ -89,10 +89,10 @@ def audit(sources, archive):
     base = (r for path in sources for r in inputs(path))
     total = Counter()
     for row, out in zip(base, records(archive), strict=True):
-        if row["key"] != out["key"] or out.get("policy") != "092":
+        if row["key"] != out["key"] or out.get("policy") not in ("092", "093"):
             raise ValueError("wrong layout or policy group")
         for g in out["games"]:
-            if g["mode"] not in PROTECTED:
+            if g["mode"] not in (AFTER if out["policy"] == "093" else PROTECTED):
                 raise ValueError("unknown policy")
             r = row["pair"][g["first"]]
             t = g["changes"][0]["t"]

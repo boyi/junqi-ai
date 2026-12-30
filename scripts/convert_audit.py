@@ -10,7 +10,7 @@ from junqi.search.protected import capture_safe
 from junqi.search.tree import Simulation
 from junqi.training.branches import decision
 from junqi.training.storage import records
-from scripts.convert_trial import MODES, PROTECTED
+from scripts.convert_trial import AFTER, MODES, PROTECTED
 from scripts.deadline_pairs import inputs
 from scripts.habit_audit import score
 from scripts.search_labels import replay_line
@@ -56,7 +56,7 @@ def changed(r, g):
             ):
                 raise ValueError("wrong replacement")
             seen += 1
-            if g["mode"] in PROTECTED:
+            if g["mode"] in (*PROTECTED, *AFTER):
                 if not capture_safe(v, a) or event[3] not in (1, 3):
                     raise ValueError("uncertified attack")
                 total["traded"] += event[3] == 3
@@ -74,16 +74,18 @@ def changed(r, g):
     return total
 
 
-def audit(sources, archive, guarded=False):
-    modes = PROTECTED if guarded else MODES
+def audit(sources, archive, guarded=False, values=False):
+    if values and guarded:
+        raise ValueError("choose one policy group")
+    modes = AFTER if values else PROTECTED if guarded else MODES
     controls = (r for path in sources for r in inputs(path))
     stats = {mode: Counter() for mode in ("061", *modes)}
     for row, out in zip(controls, records(archive), strict=True):
         if row["key"] != out["key"]:
             raise ValueError("wrong layout")
-        if out.get("policy") != ("092" if guarded else None) or any(
-            g["mode"] not in modes for g in out["games"]
-        ):
+        if out.get("policy") != (
+            "093" if values else "092" if guarded else None
+        ) or any(g["mode"] not in modes for g in out["games"]):
             raise ValueError("wrong policy group")
         forks = {(g["first"], g["side"], g["mode"]): g for g in out["games"]}
         for f, r in enumerate(row["pair"]):
@@ -113,4 +115,5 @@ if __name__ == "__main__":
     parser.add_argument(
         "--guarded", action="store_true", help="check both 092 variants"
     )
+    parser.add_argument("--values", action="store_true")
     audit(**vars(parser.parse_args()))
