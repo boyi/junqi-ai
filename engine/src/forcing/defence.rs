@@ -156,6 +156,32 @@ pub fn certify(
         .collect()
 }
 
+/// Longer checks and their continuations use an explicit budget.
+/// A failed or exhausted search proves nothing.
+pub fn extended(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    action: Action,
+    depth: usize,
+    defence: bool,
+    budget: usize,
+) -> Result<bool, &'static str> {
+    if !(1..=5).contains(&depth) || budget > 1_000_000 {
+        return Err("expected one to five replies and a bounded search");
+    }
+    let root = Position::new(board, ranks, quiet)?;
+    if !root.moves(0).contains(&action) {
+        return Err("illegal proposed defence");
+    }
+    let mut fuel = budget;
+    Ok(if defence {
+        root.holds(action, depth, &mut fuel)
+    } else {
+        root.loses(action, depth, &mut fuel)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -106,6 +106,20 @@ fn defence_lines(
 }
 
 #[pyfunction]
+fn extended_defence(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    action: Action,
+    depth: usize,
+    defence: bool,
+    budget: usize,
+) -> PyResult<bool> {
+    forcing::defence::extended(board, ranks, quiet, action, depth, defence, budget)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn opportunities(
     worlds: Vec<Board>,
     quiet: usize,
@@ -253,6 +267,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(extended_defence, m)?)?;
     m.add_function(wrap_pyfunction!(joint_defence, m)?)?;
     m.add_function(wrap_pyfunction!(third_defence, m)?)?;
     m.add_function(wrap_pyfunction!(attack_support, m)?)?;
