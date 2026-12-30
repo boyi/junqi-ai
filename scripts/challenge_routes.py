@@ -1,4 +1,4 @@
-"""Loopback-only, opt-in evaluation of the 061, 082Q, 083 and optional 084, 085 and 086 actors."""
+"""Loopback-only, opt-in evaluation of the 061, 082Q, 083 and optional 084 to 087 actors."""
 
 import argparse
 import json
@@ -17,7 +17,9 @@ from scripts.search_arena import identical
 from scripts.timing_trial import checkpoint
 
 
-def trials(root, *, include_084=False, include_085=False, include_086=False):
+def trials(
+    root, *, include_084=False, include_085=False, include_086=False, include_087=False
+):
     base, q = players(root)
     path = root / "083.pt"
     if not identical(load(path), checkpoint(root)):
@@ -27,27 +29,34 @@ def trials(root, *, include_084=False, include_085=False, include_086=False):
         "TACTIC-082Q": (root / "082.pt", q),
         "TACTIC-083": (path, load_actor(path)),
     }
-    if include_084 or include_085 or include_086:
+    if include_084 or include_085 or include_086 or include_087:
         from scripts.clearance_trial import checkpoint as clearance_checkpoint
 
         path = root / "084.pt"
         if not identical(load(path), clearance_checkpoint(root)):
             raise ValueError("expected matching 084 weights")
         models["TACTIC-084"] = path, load_actor(path)
-    if include_085 or include_086:
+    if include_085 or include_086 or include_087:
         from scripts.intent_trial import checkpoint as intent_checkpoint
 
         path = root / "085.pt"
         if not identical(load(path), intent_checkpoint(root)):
             raise ValueError("expected matching 085 weights")
         models["TACTIC-085"] = path, load_actor(path)
-    if include_086:
+    if include_086 or include_087:
         from scripts.matched_trial import checkpoint as matched_checkpoint
 
         path = root / "086.pt"
         if not identical(load(path), matched_checkpoint(root)):
             raise ValueError("expected matching 086 weights")
         models["TACTIC-086"] = path, load_actor(path)
+    if include_087:
+        from scripts.camp_trial import checkpoint as camp_checkpoint
+
+        path = root / "087.pt"
+        if not identical(load(path), camp_checkpoint(root)):
+            raise ValueError("expected matching 087 weights")
+        models["TACTIC-087"] = path, load_actor(path)
     return models
 
 
@@ -71,6 +80,8 @@ def serve(models, port):
             code = "085"
         if "TACTIC-086" in models:
             code = "086"
+        if "TACTIC-087" in models:
+            code = "087"
         print(f"http://127.0.0.1:{server.server_port}/?challenge={code}", flush=True)
         server.serve_forever()
 
@@ -83,6 +94,7 @@ if __name__ == "__main__":
     parser.add_argument("--include-084", action="store_true")
     parser.add_argument("--include-085", action="store_true")
     parser.add_argument("--include-086", action="store_true")
+    parser.add_argument("--include-087", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
     current = trials(
@@ -90,6 +102,7 @@ if __name__ == "__main__":
         include_084=args.include_084,
         include_085=args.include_085,
         include_086=args.include_086,
+        include_087=args.include_087,
     )
     if args.summary:
         print(json.dumps(list(totals(current)), ensure_ascii=False))
