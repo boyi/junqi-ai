@@ -23,7 +23,9 @@ from scripts.support_report import summary
 from scripts.window_audit import worlds
 
 
-def verify(v, state, expected, single):
+def verify(v, state, expected, single=False, *, policy=None):
+    if policy is None:
+        policy = partial(decide, trial.actor, single=single)
     events = [
         [
             1 - p,
@@ -42,7 +44,7 @@ def verify(v, state, expected, single):
             if (
                 Simulation(b, v.history).decision() != v
                 or flipped != v
-                or decide(trial.actor, flipped, state, single=single) != expected
+                or policy(flipped, state) != expected
             ):
                 raise ValueError("hidden substitution or rotation changed decision")
             seen.add(tuple(b))
@@ -131,7 +133,7 @@ def contest(pair, single, check_parent):
     return {"key": row["key"], "games": games}
 
 
-def report(before, after):
+def report(before, after, labels=("095", "096")):
     counts = Counter({0: 1})
     deltas = []
     changed = Counter()
@@ -148,8 +150,8 @@ def report(before, after):
     p = sum(n for x, n in counts.items() if abs(x) >= abs(sum(deltas))) / sum(
         counts.values()
     )
-    print("095", summary(before))
-    print("096", summary(after))
+    print(labels[0], summary(before))
+    print(labels[1], summary(after))
     print(
         "score changes",
         dict(changed),
