@@ -75,7 +75,7 @@ fn pop(bits: &mut u64) -> usize {
     i
 }
 
-fn reachable(board: &Board, i: usize, rank: i8) -> u64 {
+pub(super) fn reachable(board: &Board, i: usize, rank: i8) -> u64 {
     let g = &*GRAPH;
     let mut dest = g.roads[i];
     let mut todo = g.rails[i];
