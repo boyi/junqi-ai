@@ -10,6 +10,7 @@ import torch
 from junqi.agents.inference import probabilities
 from junqi.envs.game import BASES, Memory, private_setup, rotate
 from junqi.models.policy import load_actor
+from junqi.search import protected
 from junqi.search.conversion import forecasts, pick, refine
 from junqi.search.paired_reply import check
 from junqi.search.tree import Simulation
@@ -24,6 +25,11 @@ from scripts.teach_probe import best
 from scripts.window_audit import worlds
 
 MODES = ("convert", "strict", "cautious")
+PROTECTED = ("secure", "press")
+
+
+def forecasts_for(v, old, guarded):
+    return (protected.reports if guarded else forecasts)(actor, v, old)
 
 
 def contexts(r):
@@ -49,13 +55,19 @@ def setup(base):
 
 
 def change(v, old, rows, mode):
-    strict = mode == "strict"
-    cautious = mode == "cautious"
-    new = pick(old, rows, strict, cautious=cautious)
+    if mode in PROTECTED:
+        select, adjust = protected.select, protected.refine
+        options = {"press": mode == "press"}
+    elif mode in MODES:
+        select, adjust = pick, refine
+        options = {"strict": mode == "strict", "cautious": mode == "cautious"}
+    else:
+        raise ValueError("unknown conversion mode")
+    new = select(old, rows, **options)
     if new == old:
         return None
     base = probabilities(actor, v)
-    action = refine(actor, v, base, strict, cautious=cautious)
+    action = adjust(actor, v, base, **options)
     if best(v, base) != old or best(v, action) != new:
         raise ValueError("strategy mismatch")
     count = 0
@@ -64,7 +76,7 @@ def change(v, old, rows, mode):
         if (
             u != v
             or probabilities(actor, u) != base
-            or refine(actor, u, base, strict, cautious=cautious) != action
+            or adjust(actor, u, base, **options) != action
         ):
             raise ValueError("hidden substitution changed decision")
         count += 1
@@ -85,7 +97,7 @@ def finish(b, v, start, mode):
         check(u)
         m = choose(actor, u)
         if sim.game.current_player() == 0:
-            item = change(u, m, forecasts(actor, u, m), mode)
+            item = change(u, m, forecasts_for(u, m, mode in PROTECTED), mode)
             if item:
                 changes.append(item)
                 m = item["move"]
@@ -95,18 +107,20 @@ def finish(b, v, start, mode):
     return changes, line
 
 
-def contest(row):
+def contest(row, *, modes=MODES):
+    if modes not in (MODES, PROTECTED):
+        raise ValueError("inconsistent mode group")
     games = []
     for f, r in enumerate(row["pair"]):
         done = set()
         for p, v, logged in contexts(r):
-            if all((p, m) in done for m in MODES):
+            if all((p, m) in done for m in modes):
                 continue
             old = choose(actor, v)
             if old != logged:
                 raise ValueError("frozen control changed")
-            proposals = forecasts(actor, v, old)
-            for mode in MODES:
+            proposals = forecasts_for(v, old, modes == PROTECTED)
+            for mode in modes:
                 if (p, mode) in done:
                     continue
                 start = change(v, old, proposals, mode)
@@ -127,11 +141,14 @@ def contest(row):
                         "line": line,
                     }
                 )
-    return {"key": row["key"], "games": games}
+    result = {"key": row["key"], "games": games}
+    if modes == PROTECTED:
+        result["policy"] = "092"
+    return result
 
 
-def report(rows, outputs):
-    for mode in MODES:
+def report(rows, outputs, modes=MODES):
+    for mode in modes:
         points = []
         changes = blocked = saved = 0
         for r, out in zip(rows, outputs, strict=True):
@@ -154,12 +171,15 @@ def report(rows, outputs):
         )
 
 
-def run(base, sources, target, workers, verify):
+def run(base, sources, target, workers, verify, guarded=False):
+    from functools import partial
+
+    modes = PROTECTED if guarded else MODES
     if not verify:
         target.touch(exist_ok=False)
     rows = [row for path in sources for row in inputs(path)]
     with ProcessPoolExecutor(workers, initializer=setup, initargs=(base,)) as pool:
-        played = pool.map(contest, rows)
+        played = pool.map(partial(contest, modes=modes), rows)
         if verify:
             for a, b in zip(played, records(target), strict=True):
                 if json.loads(json.dumps(a)) != b:
@@ -167,7 +187,7 @@ def run(base, sources, target, workers, verify):
         else:
             for out in played:
                 append(target, [out])
-    report(rows, list(records(target)))
+    report(rows, list(records(target)), modes)
 
 
 if __name__ == "__main__":
@@ -177,4 +197,5 @@ if __name__ == "__main__":
     parser.add_argument("target", type=Path)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--guarded", action="store_true", help="run both 092 variants")
     run(**vars(parser.parse_args()))

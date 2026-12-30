@@ -29,7 +29,7 @@ class Estimate(NamedTuple):
     new_score: float
 
 
-def candidates(v, old):
+def candidates(v, old, *, screen=None):
     check(v)
     if old not in v.actions:
         raise ValueError("illegal proposal")
@@ -58,7 +58,11 @@ def candidates(v, old):
         if m not in allowed:
             continue
         outlook = analyze(v, m)
-        if outlook.can_lose or not outlook.can_win:
+        if outlook.can_lose:
+            continue
+        # 091 only looks for an immediate win. 092 may also propose
+        # delayed conversions, but only for certified captures.
+        if not (outlook.can_win if screen is None else screen(v, m)):
             continue
         for k in (1, 2, 3):
             if defence.check([m], k, False):
@@ -102,8 +106,8 @@ def evaluate(actor, v, old, moves, boards):
 
 
 @torch.no_grad()
-def forecasts(actor, v, old):
-    possible = candidates(v, old)
+def forecasts(actor, v, old, *, screen=None):
+    possible = candidates(v, old, screen=screen)
     if possible is None:
         return []
     ev, moves = possible
