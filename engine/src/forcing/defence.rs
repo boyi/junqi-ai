@@ -5,6 +5,7 @@ use super::{Action, Board, Position, FLAG, FLAG_BIT};
 use crate::generate;
 
 pub mod joint;
+pub mod rail;
 
 impl Position {
     // A move legal even for the highest possible rank is legal for all
@@ -88,6 +89,12 @@ impl Position {
     // The opponent can try ANY possible move. A defence must work for
     // every outcome, with the same follow-up for indistinguishable states.
     fn holds(&self, m: Action, depth: usize, fuel: &mut usize) -> bool {
+        self.cover::<false>(m, depth, fuel)
+    }
+
+    // Keep the existing 061 and 094 policies reproducible. The 095 check
+    // filters impossible combat outcomes before testing the next reply.
+    fn cover<const TRACK: bool>(&self, m: Action, depth: usize, fuel: &mut usize) -> bool {
         if *fuel == 0 {
             return false;
         }
@@ -109,7 +116,14 @@ impl Position {
                     return false;
                 }
                 *fuel -= 1;
-                away.every_outcome(attack, |home| {
+                let narrowed;
+                let attacker = if TRACK && away.detour(attack) {
+                    narrowed = away.engineer_at(attack.0);
+                    &narrowed
+                } else {
+                    away
+                };
+                attacker.every_outcome(attack, |home| {
                     let mut replies = home.moves(0);
                     if replies.is_empty() {
                         return false;
@@ -120,7 +134,7 @@ impl Position {
                     replies.sort_unstable_by_key(|&(_, j)| (j != attack.1, j >= 5, j < 45));
                     replies
                         .into_iter()
-                        .any(|reply| home.holds(reply, depth - 1, fuel))
+                        .any(|reply| home.cover::<TRACK>(reply, depth - 1, fuel))
                 })
             })
         })

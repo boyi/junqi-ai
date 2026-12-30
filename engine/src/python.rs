@@ -106,6 +106,25 @@ fn defence_lines(
 }
 
 #[pyfunction]
+fn rail_hold(board: Board, ranks: [u16; 60], quiet: usize, action: Action) -> PyResult<bool> {
+    forcing::defence::rail::holds(board, ranks, quiet, action).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn rail_breach(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    action: Action,
+    path: Vec<usize>,
+    rank: i8,
+    budget: usize,
+) -> PyResult<bool> {
+    forcing::defence::rail::breach(board, ranks, quiet, action, path, rank, budget)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn extended_defence(
     board: Board,
     ranks: [u16; 60],
@@ -267,6 +286,8 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
+    m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
     m.add_function(wrap_pyfunction!(extended_defence, m)?)?;
     m.add_function(wrap_pyfunction!(joint_defence, m)?)?;
     m.add_function(wrap_pyfunction!(third_defence, m)?)?;
