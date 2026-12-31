@@ -28,7 +28,8 @@ def test_actual_mobility_and_blocked_company():
     b = list(v.board)
     b[50] = 0
     assert not contact.last(replace(v, board=tuple(b)), old)
-    assert not contact.last(v, (36, 41))
+    assert contact.last(v, (36, 41))
+    assert contact.assess(None, v, (36, 41)) is None
     assert not contact.last(replace(v, actions=(old,)), old)
 
 
@@ -95,12 +96,14 @@ def test_decisions_with_frozen_weights_both_seats():
     player = contact.MobilePlayer(*(ROOT / name for name in FILES))
     conservative = contact.RacePlayer(*(ROOT / name for name in FILES))
     for (v, old), move in zip(
-        cases(FIXTURES), ((34, 38), (36, 30), (9, 4), (9, 13)), strict=True
+        cases(FIXTURES), ((34, 38), (36, 30), (9, 4), (9, 13), (7, 2)), strict=True
     ):
         for side in (0, 1):
             assert decide(base, v, side) == old
             assert decide(player, v, side) == move
-            assert decide(conservative, v, side) == (move if old == (9, 8) else old)
+            assert decide(conservative, v, side) == (
+                move if old in ((9, 8), (7, 12)) else old
+            )
 
 
 def test_comparison_rejects_asymmetry_and_skipped_divergence(monkeypatch):
@@ -210,3 +213,69 @@ def test_horizontal_reflection_of_flag_race(monkeypatch):
     actor = SimpleNamespace(search=SimpleNamespace(distribution=lambda *_: rows))
     monkeypatch.setattr(contact, "posterior", lambda *_: rows)
     assert contact.assess(actor, mirrored, (5, 6)).move == (5, 0)
+
+
+def blocked_gate():
+    """Move the D4 visitor aside so the regiment can test B4 instead of B3."""
+    from junqi.envs.game import reconstruct
+    from junqi.search.sampling import opening
+
+    v, _ = list(cases(FIXTURES))[2]
+    h = [list(e[:4] + e[5:]) for e in v.history]
+
+    def quiet(p, i, j):
+        return [p, i, j, 0, -1, -1]
+
+    h[40:44] = [
+        quiet(0, 32, 38),
+        quiet(1, 13, 18),
+        quiet(0, 38, 32),
+        h[41],
+        quiet(0, 17, 13),
+        h[43],
+        [0, 13, 8, 2, -1, -1],
+        quiet(1, 18, 13),
+    ]
+    return reconstruct(opening(v), 0, 0, h), h
+
+
+def test_only_chance_when_a_gate_is_always_blocked(monkeypatch):
+    from junqi._engine import Game
+
+    from scripts.last_contact_race import audit as race_audit
+    from scripts.last_contact_race import pairs
+
+    v, history = blocked_gate()
+    # Verify the constructed variation with a legal complete opening.
+    _, _, board, _ = next(pairs(v))
+    game = Game(board, 0)
+    for e in history:
+        assert tuple(e[1:3]) in game.get_legal_actions()
+        assert game.step(tuple(e[1:3])) == e
+    ev = Evidence(v.history)
+    assert supported(ev)[8] == {7, 11}
+    assert not contact.blockade.replacements(v, (9, 8), "exact")
+    rows = torch.ones(len(ORIGINS), 12)
+    actor = SimpleNamespace(search=SimpleNamespace(distribution=lambda *_: rows))
+    monkeypatch.setattr(contact, "posterior", lambda *_: rows)
+    for proposal in ((9, 8), (9, 19), (9, 13)):
+        for mode in (True, False):
+            choice = contact.assess(actor, v, proposal, race_only=mode)
+            assert choice.move == (9, 4)
+            assert choice.other_ceiling == (0, 0)
+            assert min(choice.attack_floor) > 0
+    result = race_audit(v)
+    assert result["blocked"] == result["pairs"] > 0
+    assert result["other_moves"] == 11 * result["pairs"]
+
+
+@pytest.mark.skipif(
+    not (ROOT / FILES[0]).is_file(), reason="optional local 061 weights"
+)
+def test_real_quiet_proposal_when_only_one_race_can_win():
+    v, _ = blocked_gate()
+    base = ProbePlayer(*(ROOT / name for name in FILES))
+    conservative = contact.RacePlayer(*(ROOT / name for name in FILES))
+    for side in (0, 1):
+        assert decide(base, v, side) == (9, 19)
+        assert decide(conservative, v, side) == (9, 4)

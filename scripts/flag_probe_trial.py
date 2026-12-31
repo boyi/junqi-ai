@@ -93,7 +93,7 @@ def screen(job, baseline, counts, *, contact=None):
             if (
                 contact is not None
                 and not turn
-                and mem.board[j] == -13
+                and (mem.board[j] == -13 or -12 in mem.board)
                 and contact(mem.decision(), (i, j))
             ):
                 counts["contacts"] += 1

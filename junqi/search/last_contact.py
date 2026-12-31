@@ -28,8 +28,8 @@ class Risk:
 
 def last(v, move):
     """Remove the mover and even the enemy blockers. Can anyone else play?"""
-    i, j = move
-    if v.board[j] != -13 or len(v.actions) < 2 or any(x != i for x, _ in v.actions):
+    i = move[0]
+    if len(v.actions) < 2 or any(x != i for x, _ in v.actions):
         return False
     fixed = [max(x, 0) for x in v.board]
     fixed[i] = 0
@@ -76,27 +76,23 @@ def probability(rows, ev, known, j, ranks):
     return fsum(row[r - 1] for r in sorted(ranks)) / total
 
 
-def race(d, old, ev, known, lost, models):
-    """Only race a revealed flag when retreat still depends on the old fight.
+def race(d, options, ev, known, models, constraint):
+    """Compare bounds under each model without assuming independent ranks.
 
-    For each model compare two bounds under its estimated rank marginals.
-    No independence assumption on the ranks at the two entrances is needed.
+    With no constraint, every other move must lose unconditionally. Otherwise
+    restrict the original entrance to identities that win the blockade.
     """
     v = d.v
-    if -12 not in v.board:
-        return None
-    gates = entrances(v.board.index(-12))
-    i, j = old
-    avoid = known[j].difference(lost)
-    if j not in gates or not avoid:
-        return None
-    ceilings = tuple(probability(rows, ev, known, j, avoid) for rows in models)
     blocked = d.masks.copy()
-    blocked[j] = sum(1 << r for r in lost)
-    for move in v.actions:
-        k = move[1]
-        if move == old or k not in gates or v.board[k] != -13:
-            continue
+    ceilings = (0.0, 0.0)
+    if constraint is not None:
+        j, lost = constraint
+        avoid = known[j].difference(lost)
+        if avoid:
+            ceilings = tuple(probability(rows, ev, known, j, avoid) for rows in models)
+        blocked[j] = sum(1 << r for r in lost)
+    for move in options:
+        i, k = move
         wins = {r for r in known[k] if combat(v.board[i], r) == 1}
         if not wins:
             continue
@@ -112,8 +108,7 @@ def race(d, old, ev, known, lost, models):
         open_gate[k] = sum(1 << r for r in wins)
         if move not in forced_lines(v.board, open_gate, v.quiet, 2)[1]:
             continue
-        # Conversely every other action, including the safe retreat, must
-        # allow a forced loss when the original gate defeats the attacker.
+        # Include every other action in the loss proof, even quiet moves.
         others = [a for a in v.actions if a != move]
         if all(defence_lines(v.board, blocked, v.quiet, others, 3, False)):
             return Race(move, floors, ceilings)
@@ -125,31 +120,34 @@ def assess(actor, v, old, *, race_only=False):
     check(v)
     if old not in v.actions:
         raise ValueError("illegal proposal")
-    if race_only and (
-        -12 not in v.board or old[1] not in entrances(v.board.index(-12))
-    ):
-        return None
     if not last(v, old):
         return None
-    safe = blockade.replacements(v, old, "exact")
-    if not safe:
+    gates = entrances(v.board.index(-12)) if -12 in v.board else set()
+    options = [
+        m for m in v.actions if m != old and m[1] in gates and v.board[m[1]] == -13
+    ]
+    if race_only and not options:
+        return None
+    # A forced-loss retreat is intentionally absent from this set. Still
+    # consider a race, even if the original proposal was a quiet move.
+    safe = blockade.replacements(v, old, "exact") if v.board[old[1]] == -13 else set()
+    if not safe and not options:
         return None
     ev = Evidence(v.history, stable_sampling=True)
     known = supported(ev)
-    lost = exposed(v, old, ev, known)
-    if not lost:
-        return None
+    lost = exposed(v, old, ev, known) if safe else ()
     search = actor.search
     prior = search.distribution(ev, v.history)
     rows = posterior(search, v, ev, prior)
-    mass = probability(rows, ev, known, old[1], lost)
+    mass = probability(rows, ev, known, old[1], lost) if lost else None
     # The score of a draw is a decision threshold, not a guaranteed draw.
-    if mass is None or not mass > 0.5:
-        return None
+    risky = mass is not None and mass > 0.5
     d = Defence(v)
-    if attack := race(d, old, ev, known, lost, (prior, rows)):
-        return attack
-    if race_only:
+    if options:
+        condition = (old[1], lost) if risky and old[1] in gates else None
+        if attack := race(d, options, ev, known, (prior, rows), condition):
+            return attack
+    if race_only or not risky:
         return None
     for depth in (3, 2, 1):
         held = d.check(sorted(safe), depth, True)
