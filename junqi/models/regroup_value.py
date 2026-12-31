@@ -50,14 +50,35 @@ def estimate(x, returns):
 
 
 def coefficients(x, returns):
-    """Refit all preprocessing on every delete-one subset before the jackknife."""
+    if not np.isin(returns, [-1, -0.5, 0, 0.5, 1]).all():
+        raise ValueError("invalid paired returns")
+    return _regression(x, returns)
+
+
+def mixture(x, gains, weights):
+    """Share one pre-decision distribution across actions and continuation modes."""
+    if (
+        gains.ndim != 3
+        or gains.shape != (len(x), gains.shape[1], 2)
+        or gains.shape[1] == 0
+        or weights.shape != gains.shape[:2]
+        or not np.isin(gains, [-1, -0.5, 0, 0.5, 1]).all()
+        or not np.isfinite(weights).all()
+        or (weights < 0).any()
+        or not np.allclose(weights.sum(1), 1, rtol=0, atol=1e-10)
+    ):
+        raise ValueError("invalid weighted pairs")
+    return _regression(x, (gains * weights[..., None]).sum(1))
+
+
+def _regression(x, returns):
+    """Jackknife over decisions, never over individual draws of one decision."""
     if (
         x.ndim != 2
         or x.shape[1] != HIDDEN
         or len(x) < 3
         or returns.shape != (len(x), 2)
         or not np.isfinite(x).all()
-        or not np.isin(returns, [-1, -0.5, 0, 0.5, 1]).all()
     ):
         raise ValueError("invalid paired returns")
     center, scale, w = estimate(x, returns)
