@@ -93,6 +93,19 @@ fn third_defence(
 }
 
 #[pyfunction]
+fn flank_cover(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    first: Action,
+    cell: usize,
+    protected: u16,
+) -> PyResult<bool> {
+    forcing::defence::flank::certify(board, ranks, quiet, first, cell, protected)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn defence_lines(
     board: Board,
     ranks: [u16; 60],
@@ -286,6 +299,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(flank_cover, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
     m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
     m.add_function(wrap_pyfunction!(extended_defence, m)?)?;
