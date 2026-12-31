@@ -43,6 +43,10 @@ python3 deploy/static_site.py 8080 --bind 127.0.0.1 --directory "$site"
 
 ## 独立的 119 双局挑战
 
+[和 119 换边下两局](http://51.79.229.74:8080/junqi/duel-119.html) · [五盘机器棋复盘](http://51.79.229.74:8080/junqi/119.html) · [119 如何判断地雷](../docs/TACTIC-119.md)
+
+每局由本人选择是否参加评估，选择不参加也能正常下棋和回看。在线页面使用未加密的 HTTP。
+
 保留普通站、061 和 114 的后端、静态页面与统计目录。每次用独立版本目录，在静态站点目录外安装。需要同一版本的 Rust 扩展、Python 源码、`scripts/duel_report.py` 和四份冻结文件。061、113、114 的文件与 114 挑战一致。按 [119 实验说明](../docs/TACTIC-119.md) 下载完整模型到 `experiments/choice119.pt`。服务启动前核对 `configs/challenge119.json` 中的四个摘要，模型缺失或不匹配会终止启动。
 
 1. 在版本目录执行 `python -B -m junqi.challenge119 --summary`，检查配置与权重。用 `deploy/junqi-119.service` 或 `python -B -m junqi.challenge119 --port 18823` 启动独立的回环服务。不要让静态服务器读取版本或记录目录。
