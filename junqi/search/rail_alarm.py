@@ -76,12 +76,13 @@ def direct(b, k, gate, known):
     )
 
 
-def reseal(b, src, dst, outcome):
+def reseal(b, src, dst, outcome, own):
     closed = b.copy()
     if not closed[src]:
         closed[src] = -13
     if outcome == 3 and not closed[dst]:
-        closed[dst] = -13
+        # A mine at the entrance did not block an engineer before the trade.
+        closed[dst] = own
     return closed
 
 
@@ -113,7 +114,7 @@ def signals(d, old):
             # Reinsert only the squares vacated by their last move. If a
             # second exit opens on our move, count an already open path too.
             if not reaches(v.board, k, gate) and any(
-                reaches(reseal(b, src, dst, outcome), k, gate) for b in boards
+                reaches(reseal(b, src, dst, outcome, own), k, gate) for b in boards
             ):
                 continue
             kind = "rear" if src < 30 else "front"

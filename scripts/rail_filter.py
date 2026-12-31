@@ -3,15 +3,18 @@
 from scripts.rail_eval import pe, rail
 
 
-def strongest(actor, c, mode):
-    cells = {s.source: (1,) for s in c.signals if s.accepts(mode)}
-    risks, _ = pe.cover.partition(rail.Defence(c.root), actor, cells)
-    return max(risks, key=lambda x: x.weight)
+def risks(actor, c, mode):
+    policy = "joint" if mode == "screened" else mode
+    cells = {s.source: (1,) for s in c.signals if s.accepts(policy)}
+    if not cells:
+        return ()
+    choices, _ = pe.cover.partition(rail.Defence(c.root), actor, cells)
+    # A fixed reference of one in twelve. Not a calibrated posterior.
+    return tuple(d for d in choices if mode != "screened" or d.weight >= 1 / 12)
 
 
 def accept(actor, c):
-    # A fixed reference of one in twelve. Not a calibrated posterior.
-    return c.accept("joint") and strongest(actor, c, "joint").weight >= 1 / 12
+    return bool(risks(actor, c, "screened"))
 
 
 class Screened:

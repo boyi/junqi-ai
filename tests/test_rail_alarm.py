@@ -65,15 +65,15 @@ def test_reopening_needs_both_vacated_squares():
     (b,) = rail.after(v, c.old, check.ck.position(v).known)
     path = check.route(b, 7, 51)
     assert path[:2] == (7, 6) and 34 in path and 32 in path
-    assert not check.route(rail.reseal(b, 6, 11, 0), 7, 51)
-    assert not rail.reaches(rail.reseal(b, 6, 11, 0), 7, 51)
+    assert not check.route(rail.reseal(b, 6, 11, 0, 0), 7, 51)
+    assert not rail.reaches(rail.reseal(b, 6, 11, 0, 0), 7, 51)
     # In 70, a trade opened the destination as well as the source.
     c = proposal(70)
     (b,) = rail.after(c.root, c.old, check.ck.position(c.root).known)
     assert check.route(b, 5, 53)
-    assert not check.route(rail.reseal(list(c.root.board), 13, 8, 3), 5, 53)
+    assert not check.route(rail.reseal(list(c.root.board), 13, 8, 3, 8), 5, 53)
     # Our original move opens a second exit via C1.
-    assert check.route(rail.reseal(b, 13, 8, 3), 5, 53)[:2] == (5, 10)
+    assert check.route(rail.reseal(b, 13, 8, 3, 8), 5, 53)[:2] == (5, 10)
 
 
 def test_rail_geometry_independent_of_enemy_identities():
@@ -203,3 +203,56 @@ def test_saved_and_live_responses_compare_by_moves():
     assert comparable(b) != comparable(disk)
     assert comparable({**b, "follow": None}) != comparable(b)
     assert comparable({**b, "score": 0}) != comparable(b)
+
+
+def test_resealing_a_bomb_trade_at_the_flag_entrance_keeps_a_mine_clearable():
+    # B1 cannot get to K2 until we also move our own piece off C1.
+    b = [0] * 60
+    b[5] = b[6] = -13
+    b[10] = 5
+    assert not rail.reaches(b, 5, 51)
+    b[10] = 0
+    assert rail.combat(10, 11) == 3
+    before_trade = rail.reseal(b, 46, 51, 3, 11)
+    assert before_trade[46] == -13 and before_trade[51] == 11
+    assert rail.reaches(before_trade, 5, 51)
+    assert not rail.reaches(rail.reseal(b, 46, 51, 3, 4), 5, 51)
+    assert b[51] == 0
+
+
+def test_only_accepted_signals_contribute_to_each_modes_audit(monkeypatch):
+    from types import SimpleNamespace
+
+    from scripts import rail_report as report
+
+    c = replace(
+        proposal(5),
+        signals=(
+            rail.Signal(7, "arrival"),
+            rail.Signal(8, "rear"),
+            rail.Signal(1, "front"),
+        ),
+    )
+    at = pe.cover.Evidence(c.root.history).at
+    board = [-2] * 60
+    board[at[8]] = -1
+
+    def partition(d, actor, cells):
+        weights = {7: 0.15, 8: 0.01, 1: 0.30}
+        return tuple(SimpleNamespace(cell=k, weight=weights[k]) for k in cells), False
+
+    def fake_verify(plan, army):
+        found = any(army[at[s.source]] == -1 for s in plan.signals)
+        return Counter(signals=len(plan.signals), real=int(found))
+
+    monkeypatch.setattr(pe.cover, "partition", partition)
+    monkeypatch.setattr(check, "verify", fake_verify)
+    for mode, n, real in (
+        ("stage", 1, 0),
+        ("joint", 2, 1),
+        ("wide", 3, 1),
+        ("screened", 1, 0),
+    ):
+        counts = report.audit_signals(None, c, mode, board)
+        assert (counts["signals"], counts["real"]) == (n, real)
+        assert counts["engineer"] == 0

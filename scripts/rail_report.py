@@ -4,6 +4,7 @@ import argparse
 import json
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import torch
@@ -58,11 +59,18 @@ def earliest(version, r, offers, mode, d):
             raise ValueError("unreproducible veto")
 
 
-def weights(actor, c, mode, board):
-    risk = rail_filter.strongest(actor, c, mode)
-    # Estimate first. Never use an original identity to select a source.
+def audit_signals(actor, c, mode, board):
+    # Different policies can play the same move for different reasons.
+    risks = rail_filter.risks(actor, c, mode)
+    if not risks:
+        raise ValueError("no qualifying signal")
+    cells = {r.cell for r in risks}
+    scoped = replace(c, signals=tuple(s for s in c.signals if s.source in cells))
+    risk = max(risks, key=lambda x: x.weight)
     token = pe.cover.Evidence(c.root.history).at[risk.cell]
-    return Counter(estimated=risk.weight, engineer=int(board[token] == -1))
+    counts = rail_check.verify(scoped, board)
+    counts.update(estimated=risk.weight, engineer=int(board[token] == -1))
+    return counts
 
 
 def comparable(branch):
@@ -110,7 +118,6 @@ def compare(item):
             raise ValueError("invalid defence")
         if t not in cache:
             counts = ending(actor, r, line)
-            counts.update(rail_check.verify(c, r["board"]))
             counts.update(
                 changed=1,
                 hold_three=c.holds_three,
@@ -129,9 +136,7 @@ def compare(item):
         stat = counts.copy()
         if mode == "screened":
             stat["deferred"] = int(t != first["at"])
-        stat.update(
-            weights(actor, c, "joint" if mode == "screened" else mode, r["board"])
-        )
+        stat.update(audit_signals(actor, c, mode, r["board"]))
         results[mode] = (score, stat)
     return results
 
