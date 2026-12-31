@@ -231,6 +231,13 @@ def test_proxy_only_routes_exact_opted_in_path(monkeypatch):
             assert post(route, **{"Content-Type": "text/plain"}) == 415
             assert post(route, Cookie="not-forwarded") == post("/junqi/api") == 200
             assert calls == [18822, 18821]
+            path = "/junqi/119/api"
+            assert post(path) == 404
+            monkeypatch.setattr(static_site.GameSite, "challenge119", True)
+            assert post(path + "/") == post(path + "?x") == 404
+            assert post(path, Origin="http://other") == 403
+            assert post(path, Cookie="not-forwarded") == post(route) == 200
+            assert calls == [18822, 18821, 18823, 18822]
         finally:
             proxy.shutdown()
             thread.join()
