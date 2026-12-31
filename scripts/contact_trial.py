@@ -1,4 +1,4 @@
-"""Play 097 against 061, sharing only identical prefixes of verified 096 games."""
+"""Play 097 or 098 against 061, sharing only identical prefixes of verified 096 games."""
 
 import argparse
 import json
@@ -8,8 +8,9 @@ from pathlib import Path
 import torch
 
 from junqi.envs.game import Memory, private_setup, rotate
+from junqi.models import survivor
 from junqi.models.contact_risk import eligible, restore
-from junqi.search import contact_reply, counter, shield_contact
+from junqi.search import contact_reply, counter, sequence, shield_contact
 from junqi.search.tree import Simulation
 from junqi.training.storage import append, records
 from scripts import siege_trial as trial
@@ -19,10 +20,22 @@ from scripts.habit_audit import score
 from scripts.recall_trial import report, verify
 from scripts.search_labels import replay_line
 
+SEQUENCE_MODES = ("sequence", "prior", "unfiltered", "exposed")
+
 
 def setup(base, weights, mode):
-    global nets, loose, guarded
+    global nets, loose, guarded, policy
     trial.setup(base)
+    policy = mode
+    if mode in SEQUENCE_MODES:
+        nets = (
+            ()
+            if mode == "prior"
+            else survivor.restore(
+                torch.load(weights, map_location="cpu", weights_only=True)
+            )
+        )
+        return
     nets = (
         restore(
             torch.load(weights, map_location="cpu", weights_only=True),
@@ -36,6 +49,15 @@ def setup(base, weights, mode):
 
 
 def decide(v, state):
+    if policy in SEQUENCE_MODES:
+        return sequence.decide(
+            trial.actor,
+            nets,
+            v,
+            state,
+            unfiltered=policy == "unfiltered",
+            exposed=policy == "exposed",
+        )
     if guarded:
         return contact_reply.decide(trial.actor, nets, v, state)
     return shield_contact.decide(trial.actor, nets, v, state, loose=loose)
@@ -88,7 +110,25 @@ def proposals(own, first, events, trace):
     mem = Memory(own, 0, first)
     for t, e in enumerate(events):
         p, i, j = e[:3]
-        if not p and 5 <= mem.board[i] <= 9 and mem.board[j] == -13 and mem.moved[j]:
+        if policy in SEQUENCE_MODES:
+            if (
+                not p
+                and survivor.candidate(mem, (i, j))
+                and t not in trace
+                and not any(trace.get(t - 2, {}).get("state", ()))
+            ):
+                v = mem.decision()
+                pick = sequence.change(
+                    trial.actor,
+                    nets,
+                    v,
+                    (i, j),
+                    unfiltered=policy == "unfiltered",
+                    exposed=policy == "exposed",
+                )
+                if pick:
+                    yield v, (i, j), counter.EMPTY, pick
+        elif not p and 5 <= mem.board[i] <= 9 and mem.board[j] == -13 and mem.moved[j]:
             remaining, replies = trace.get(t - 2, {}).get("state", (0, ()))
             mode = trace.get(t, {}).get("mode", "base")
             if mode in ("base", "siege") and not replies:
@@ -127,7 +167,11 @@ def finish(board, v, move, state, pick):
                     "old": ref.move,
                     "move": q.move,
                     "state": q.state,
-                    "risk": selected.risk if selected else None,
+                    **(
+                        {"exchange": selected._asdict() if selected else None}
+                        if policy in SEQUENCE_MODES
+                        else {"risk": selected.risk if selected else None}
+                    ),
                 }
             )
         state = q.state
@@ -191,7 +235,7 @@ def run(base, weights, sources, parent, main, output, workers, mode, check):
     if check and next(expected, None) is not None:
         raise ValueError("extra result")
     print(mode, "changed games", total)
-    report(before, after, labels=("096", "097"))
+    report(before, after, labels=("096", "098" if mode in SEQUENCE_MODES else "097"))
 
 
 if __name__ == "__main__":
@@ -205,7 +249,7 @@ if __name__ == "__main__":
     p.add_argument("--workers", type=int, default=3)
     p.add_argument(
         "--mode",
-        choices=["061", "static", "track", "loose", "guarded"],
+        choices=["061", "static", "track", "loose", "guarded", *SEQUENCE_MODES],
         default="track",
     )
     p.add_argument("--check", action="store_true")
