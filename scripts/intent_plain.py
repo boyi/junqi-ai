@@ -82,13 +82,13 @@ def first_alarm(actor, own, first, h):
         back.push(reverse(e))
 
 
-def jobs(source, count):
+def jobs(source, count, seed=4500122):
     with source.open() as f:
-        for g, group in enumerate(gate_positions.pairs(4500122, count)):
+        for g, group in enumerate(gate_positions.pairs(seed, count)):
             for j, b in enumerate(group):
                 d = json.loads(next(f))
                 n = 32 * g + j
-                if d["key"] != ["raw061", 4500122, n, 0] or len(d["pair"]) != 2:
+                if d["key"] != ["raw061", seed, n, 0] or len(d["pair"]) != 2:
                     raise ValueError("misaligned pair")
                 for first, r in enumerate(d["pair"]):
                     if (
