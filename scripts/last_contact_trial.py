@@ -1,4 +1,4 @@
-"""Screen 114 histories, then replay possible 116/117 divergences both ways."""
+"""Screen 114 histories, then replay possible last-piece or engineer divergences both ways."""
 
 import argparse
 from collections import Counter
@@ -17,10 +17,10 @@ from scripts.flag_probe_trial import play, screen
 def compare(base, player, board, first, line, score, at):
     before = play(base, board, first, 0)
     if play(base, board, first, 1) != before:
-        raise ValueError("116 rotation changed the game")
+        raise ValueError("baseline rotation changed the game")
     after = play(player, board, first, 0)
     if play(player, board, first, 1) != after:
-        raise ValueError("117 rotation changed the game")
+        raise ValueError("candidate rotation changed the game")
     a, s = before
     b, t = after
     if a[:at] != line[:at] or b[:at] != line[:at]:
@@ -39,11 +39,31 @@ def compare(base, player, board, first, line, score, at):
     return k + 1, a[k][1:3], b[k][1:3], len(a), len(b), s, t
 
 
-def run(paths, tempo, parent, balanced, quiet, finish, attack, race_only=False):
+def run(
+    paths,
+    tempo,
+    parent,
+    balanced,
+    quiet,
+    finish,
+    attack,
+    race_only=False,
+    entry=False,
+    gate=False,
+):
     torch.set_num_threads(1)
     load()  # Require the frozen weights.
-    base = ProbePlayer(*(ROOT / name for name in FILES))
-    cls = RacePlayer if race_only else MobilePlayer
+    if gate:
+        from junqi.search.engineer_race import GatePlayer
+
+        before, cls = RacePlayer, GatePlayer
+    elif entry:
+        from junqi.search.engineer_entry import EntryPlayer
+
+        before, cls = RacePlayer, EntryPlayer
+    else:
+        before, cls = ProbePlayer, RacePlayer if race_only else MobilePlayer
+    base = before(*(ROOT / name for name in FILES))
     player = cls(*(ROOT / name for name in FILES))
 
     def contact(v, old):
@@ -72,5 +92,10 @@ if __name__ == "__main__":
     for name in ("tempo", "parent", "balanced", "quiet", "finish", "attack"):
         parser.add_argument(name, type=Path)
     parser.add_argument("paths", nargs="+", type=Path)
-    parser.add_argument("--race-only", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--race-only", action="store_true")
+    group.add_argument(
+        "--entry", action="store_true", help="compare 117 with staging alone"
+    )
+    group.add_argument("--gate", action="store_true", help="compare 117 with full 118")
     run(**vars(parser.parse_args()))
