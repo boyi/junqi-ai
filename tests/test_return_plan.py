@@ -318,3 +318,37 @@ def test_different_hidden_ranks_refute_different_alternatives():
     assert not any(lost == pool for lost in losses.values())
     with pytest.raises(ValueError, match="uncertain"):
         rank_risk(v, (46, 41), 45)
+
+
+@pytest.mark.parametrize(
+    "reply, expected", [((13, 19), (0, 0, 0)), ((29, 44), (1, 1, 0))]
+)
+def test_closing_attack_is_not_a_quiet_return(monkeypatch, reply, expected):
+    from random import Random
+
+    from junqi.search.sampling import Sampler, opening
+
+    v = reconstruct(OWN, 0, 0, H)
+    ev = plan.Evidence(v.history, stable_sampling=True)
+    b = opening(v)
+    for token, rank in Sampler(ev, [[1] * 12] * 25).draw(Random(129)).items():
+        b[token] = -rank
+    assert Simulation(b, v.history).decision() == v
+    monkeypatch.setattr(plan, "armies", lambda *args, **kwargs: [b])
+    monkeypatch.setattr(plan, "choose", lambda actor, opp: rotate(reply, 1))
+
+    class Player:
+        actor = None
+
+        def step(self, own, side, first, h, post):
+            u = reconstruct(own, side, first, h)
+            if tuple(h[-2][1:3]) == OLD:
+                # After C4 -> D5, our bomb can attack D5. The preceding
+                # six plies are quiet but the closing move is a capture.
+                assert u.quiet >= 6
+                assert bool(u.board[19]) == (reply == (13, 19))
+                return ALT, None
+            return OLD, None
+
+    p = Player()
+    assert plan.predict(p, p, v, OLD, ALT, OWN, 0, 0, H, None) == expected

@@ -120,7 +120,7 @@ def predict(base, player, v, old, new, own, side, first, events, post, *, seed=S
             if cache[u] not in u.actions:
                 raise ValueError("incompatible private continuation")
         x, y = cache[u]
-        totals[branch] += int(u.quiet >= 6 and cache[u] == undo[m])
+        totals[branch] += int(u.quiet >= 6 and not u.board[y] and cache[u] == undo[m])
         if branch == 0 and y == old[0] and v.board[old[0]] < u.board[x] <= 9:
             totals[2] += 1
     return tuple(totals)
