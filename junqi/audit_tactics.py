@@ -1,8 +1,8 @@
 """Screen recorded decisions for tactical mistakes using the pre-move view."""
 
 import argparse
-from collections import Counter
 import json
+from collections import Counter
 from pathlib import Path
 
 from junqi._engine import moves
@@ -12,6 +12,7 @@ from junqi.models.belief import possibilities
 from junqi.search.endgame import terminal_moves
 from junqi.search.evidence import Evidence
 from junqi.search.guard import Guard
+from junqi.search.rescue import Defence
 from junqi.training.storage import records
 
 
@@ -53,10 +54,32 @@ def inspect(v, action):
             counts["avoidable_loss_of_piece"] += 1
         if known[action[1]] == [11]:
             counts["known_mine"] += 1
-    if v.quiet >= 8 and len(v.history) >= 8 and v.board[action[1]] == 0:
-        if all(v.history[-2 * n][1:3] == (action[::-1] if n % 2 else action) for n in range(1, 5)):
-            counts["five_shuttle_moves"] += 1
+    if (
+        v.quiet >= 8
+        and len(v.history) >= 8
+        and v.board[action[1]] == 0
+        and all(
+            v.history[-2 * n][1:3] == (action[::-1] if n % 2 else action)
+            for n in range(1, 5)
+        )
+    ):
+        counts["five_shuttle_moves"] += 1
     return counts
+
+
+def breach_verdict(v, action, guard):
+    """Separate a local exposure warning from a certified two-reply loss.
+
+    The alternative must cover all compatible replies. A search that fails
+    to prove a loss does not establish the existence of such a defence.
+    """
+    proof = Defence(v, guard)
+    losing = proof.check(v.actions, 2, False)
+    if len(losing) == len(v.actions):
+        return "breach_all_moves_lose"
+    if action in losing and proof.check(v.actions, 2, True):
+        return "breach_proven_escape"
+    return "breach_unresolved"
 
 
 def inspect_deep(v, action):
@@ -88,7 +111,9 @@ def inspect_deep(v, action):
         if action in breaches:
             counts["exposed_flag_in_two"] += 1
             if guard.allowed - losses - breaches:
+                # Keep the original screening count for historical reports.
                 counts["avoidable_flag_in_two"] += 1
+                counts[breach_verdict(v, action, guard)] += 1
     for label, candidates in (
         ("losing_attack", guard.losses),
         ("quiet_hanging_piece", guard.hangs),
