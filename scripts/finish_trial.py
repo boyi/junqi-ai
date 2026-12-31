@@ -46,7 +46,7 @@ def setup(base, model):
     net = finisher.load(model)
 
 
-def play(board, v, plan):
+def play(board, v, plan, *, opponent=None):
     s = Simulation(board, v.history)
     if s.decision() != v:
         raise ValueError("incorrect private prefix")
@@ -55,7 +55,7 @@ def play(board, v, plan):
     while not s.game.is_terminal():
         u = s.decision()
         if s.game.current_player():
-            s.move(choose(actor, u))
+            s.move(choose(actor if opponent is None else opponent, u))
         else:
             nxt = finish.resume(u, plan)
             verify(u, plan, nxt, policy=finish.resume)
