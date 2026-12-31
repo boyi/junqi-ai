@@ -44,8 +44,9 @@ def describe(c):
 class Player:
     """One instance per game. A diverted line never inherits a new base plan."""
 
-    def __init__(self, base, mode):
-        if mode not in cover.MODES:
+    def __init__(self, base, mode, *, strategy=cover):
+        self.strategy = strategy
+        if mode not in strategy.MODES:
             raise ValueError("unknown policy")
         self.base = base
         self.actor = base.actor
@@ -69,7 +70,7 @@ class Player:
             return action, post
         if free(pending, t) and free(post, t):
             v = reconstruct(own, side, first, events)
-            option = cover.propose(self.actor, v, rotate(action, side))
+            option = self.strategy.propose(self.actor, v, rotate(action, side))
             if option:
                 self.offers.append(option)
                 if option.accept(self.mode):
@@ -78,7 +79,7 @@ class Player:
         return action, post
 
 
-def screen(actor, own, first, h):
+def screen(actor, own, first, h, *, strategy=cover):
     mem = Memory(own, 0, first)
     back = Memory(own[::-1], 1, first ^ 1)
     offers = {}
@@ -87,7 +88,7 @@ def screen(actor, own, first, h):
             v = mem.decision()
             if v != back.decision():
                 raise ValueError("private view differs on rotation")
-            c = cover.propose(actor, v, tuple(e[1:3]))
+            c = strategy.propose(actor, v, tuple(e[1:3]))
             if c:
                 offers[t] = c
         mem.push(e)
@@ -95,10 +96,10 @@ def screen(actor, own, first, h):
     return offers
 
 
-def play(version, r, mode, offers):
+def play(version, r, mode, offers, *, strategy=cover):
     runs = []
     for seat in (0, 1):
-        p = Player(controller(version), mode)
+        p = Player(controller(version), mode, strategy=strategy)
         h, score = arena.play(p, r["board"], r["first"], seat)
         for c in p.offers:
             if offers.get(len(c.root.history)) != c:
@@ -124,15 +125,17 @@ def play(version, r, mode, offers):
 
 
 @torch.no_grad()
-def compare(job):
+def compare(job, *, strategy=cover, describe_plan=describe):
     g, i, version, r = job
     actor = arena.controller(version)[0].actor
-    offers = screen(actor, private_setup(r["board"], 0), r["first"], r["events"])
+    offers = screen(
+        actor, private_setup(r["board"], 0), r["first"], r["events"], strategy=strategy
+    )
     trials = {}
-    todo = [m for m in cover.MODES if any(c.accept(m) for c in offers.values())]
+    todo = [m for m in strategy.MODES if any(c.accept(m) for c in offers.values())]
     while todo:
         mode = todo[0]
-        seen, c, follow, h, score = play(version, r, mode, offers)
+        seen, c, follow, h, score = play(version, r, mode, offers, strategy=strategy)
         same = [k for k in todo if all(q.accept(k) == q.accept(mode) for q in seen)]
         for k in same:
             todo.remove(k)
@@ -142,12 +145,12 @@ def compare(job):
     return {
         "group": g,
         "game": i,
-        "offers": [describe(c) for c in offers.values()],
+        "offers": [describe_plan(c) for c in offers.values()],
         "trials": trials,
     }
 
 
-def run(output, runs, workers):
+def run(output, runs, workers, *, evaluate=compare):
     arena.search.setup()
     work = list(ev.jobs(ev.datasets(runs)))
     with (
@@ -155,7 +158,7 @@ def run(output, runs, workers):
         ProcessPoolExecutor(workers, initializer=arena.search.setup) as pool,
     ):
         for n, (job, d) in enumerate(
-            zip(work, pool.map(compare, work), strict=True), 1
+            zip(work, pool.map(evaluate, work), strict=True), 1
         ):
             print(json.dumps(d, separators=(",", ":")), file=out, flush=True)
             if d["trials"]:

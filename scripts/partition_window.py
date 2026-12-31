@@ -34,8 +34,8 @@ def extend(actor, v, old):
 
 
 class Player(pe.Player):
-    def __init__(self, base):
-        super().__init__(base, "belief")
+    def __init__(self, base, *, mode="belief", strategy=cover):
+        super().__init__(base, mode, strategy=strategy)
         self.adjustments = []
         self.until = 0
         self.reset = None
@@ -90,21 +90,23 @@ def chains(line, steps):
     return changed
 
 
-def candidates(r, actor):
-    offers = pe.screen(actor, private_setup(r["board"], 0), r["first"], r["events"])
-    return {t: c for t, c in offers.items() if c.accept("belief")}
+def candidates(r, actor, *, mode="belief", strategy=cover):
+    offers = pe.screen(
+        actor, private_setup(r["board"], 0), r["first"], r["events"], strategy=strategy
+    )
+    return {t: c for t, c in offers.items() if c.accept(mode)}
 
 
 @torch.no_grad()
-def compare(job):
+def compare(job, *, mode="belief", strategy=cover):
     g, i, version, r = job
-    active = candidates(r, pe.controller(version).actor)
+    active = candidates(r, pe.controller(version).actor, mode=mode, strategy=strategy)
     record = {"group": g, "game": i}
     if not active:
         return record
     both = []
     for seat in (0, 1):
-        p = Player(pe.controller(version))
+        p = Player(pe.controller(version), mode=mode, strategy=strategy)
         line, score = arena.play(p, r["board"], r["first"], seat)
         if not p.change:
             if (line, score) != (r["events"], r["score"]):

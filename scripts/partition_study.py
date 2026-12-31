@@ -1,6 +1,7 @@
 """Public events for four strategies and a playable conditional counterattack."""
 
 import argparse
+import json
 from pathlib import Path
 
 from junqi.envs.game import private_setup, reconstruct
@@ -113,15 +114,22 @@ def item(job):
     )
 
 
-def page(items):
+def page(
+    items,
+    *,
+    title="这一步该回防吗？",
+    number=132,
+    labels=("原版", "网络估计", "军衔等权", "延长防守"),
+    footer="机器对照。前四版共用同一棋阵。网络估计和军衔等权都用 25% 门槛。延长防守在网络版回防后继续检查三轮风险。权重不能当作实际败率。自救练习另用相容假想阵，对手按已验证的路线进攻，实战对手可能错过机会。",
+):
     _, notes, games = zip(*sorted(items, key=lambda x: x[0]), strict=True)
     html = render(
         games,
         studies=[(n, *x[1:]) for n, x in enumerate(notes, 1)],
-        title="这一步该回防吗？",
-        number=132,
-        labels=("原版", "网络估计", "军衔等权"),
-        footer="机器对照。前四版共用同一棋阵。网络估计和军衔等权都用 25% 门槛。延长防守在网络版回防后继续检查三轮风险。权重不能当作实际败率。自救练习另用相容假想阵，对手按已验证的路线进攻，实战对手可能错过机会。",
+        title=title,
+        number=number,
+        labels=labels[:3],
+        footer=footer,
     )
     style, panel, script = (
         Path(__file__)
@@ -132,8 +140,8 @@ def page(items):
     changes = [
         ("</style>", style + "</style>"),
         (
-            '<button id="candidate">军衔等权</button>',
-            '<button id="candidate">军衔等权</button><button id="sustain">延长防守</button>',
+            f'<button id="candidate">{labels[2]}</button>',
+            f'<button id="candidate">{labels[2]}</button><button id="sustain">{labels[3]}</button>',
         ),
         (
             '<div aria-live="polite" id="readout">',
@@ -145,8 +153,8 @@ def page(items):
             '["original", "camp", "candidate", "sustain"]',
         ),
         (
-            '["原版", "网络估计", "军衔等权"]',
-            '["原版", "网络估计", "军衔等权", "延长防守"]',
+            json.dumps(labels[:3], ensure_ascii=False),
+            json.dumps(labels, ensure_ascii=False),
         ),
         (
             '      $("board").innerHTML = svg;',
