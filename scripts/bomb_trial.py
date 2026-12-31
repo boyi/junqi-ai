@@ -9,7 +9,7 @@ from pathlib import Path
 
 from junqi.envs.game import Memory, private_setup
 from junqi.search import bomb_plan as plan
-from junqi.search import commander, counter, sortie
+from junqi.search import commander, counter, sortie, value_search
 from junqi.search.bomb_choice import target
 from junqi.training.storage import append, records
 from scripts import siege_trial as agent
@@ -20,10 +20,13 @@ from scripts.search_labels import replay_line
 from scripts.sequence_stress import play
 
 
-def setup(base, weights, modes, graph=None, response=None):
+def setup(base, weights, modes, graph=None, response=None, value=None):
     global models, variants, engine
     agent.setup(base)
-    if modes[0] in sortie.MODES:
+    if modes[0] in value_search.MODES:
+        engine = value_search
+        models = value_search.load(weights, value)
+    elif modes[0] in sortie.MODES:
         engine = sortie
         models = sortie.exposure.load(weights)
     elif modes[0] in commander.MODES:
@@ -130,11 +133,15 @@ def run(
     check,
     graph=None,
     response=None,
+    value=None,
 ):
     if not modes or not any(
-        set(modes) <= set(family.MODES) for family in (plan, commander, sortie)
+        set(modes) <= set(family.MODES)
+        for family in (plan, commander, sortie, value_search)
     ):
         raise ValueError("choose modes from one family")
+    if (modes[0] in value_search.MODES) != (value is not None):
+        raise ValueError("supply terminal value weights only for position modes")
     if modes[0] not in plan.MODES and (response is not None or graph is not None):
         raise ValueError("only bomb timing models use response weights")
     if "graph" in modes and (graph is None or response is None):
@@ -149,7 +156,9 @@ def run(
     after = {k: [] for k in modes}
     changes = {k: Counter() for k in modes}
     with ProcessPoolExecutor(
-        workers, initializer=setup, initargs=(base, weights, modes, graph, response)
+        workers,
+        initializer=setup,
+        initargs=(base, weights, modes, graph, response, value),
     ) as pool:
         for out, pts, scores in pool.map(contest, items):
             if check:
@@ -184,9 +193,10 @@ if __name__ == "__main__":
     p.add_argument(
         "--modes",
         nargs="+",
-        choices=plan.MODES + commander.MODES + sortie.MODES,
+        choices=plan.MODES + commander.MODES + sortie.MODES + value_search.MODES,
         default=plan.MODES[:3],
     )
+    p.add_argument("--value", type=Path)
     p.add_argument("--graph", type=Path)
     p.add_argument("--response", type=Path)
     p.add_argument("--check", action="store_true")
