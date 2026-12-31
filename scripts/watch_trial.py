@@ -1,4 +1,4 @@
-"""Compare the two-turn watch with its frozen single-step control."""
+"""Compare a follow-up policy with its frozen single-step control."""
 
 import argparse
 import json
@@ -7,8 +7,9 @@ from functools import partial
 from pathlib import Path
 
 from junqi.envs.game import private_setup, reconstruct
+from junqi.models import exposure
 from junqi.models.locator import load
-from junqi.search import watch
+from junqi.search import sortie_follow, watch
 from junqi.search.tree import Simulation
 from junqi.training.storage import append, records
 from scripts import siege_trial as agent
@@ -18,13 +19,14 @@ from scripts.check_draws import choose
 from scripts.commander_audit import window
 from scripts.recall_trial import report, verify
 from scripts.search_labels import replay_line
+from scripts.sortie_audit import metrics
 
 
-def continuation(policy, v, b, z, line):
+def continuation(policy, v, b, z, line, initial=watch.EMPTY):
     s = Simulation(b, v.history)
     if s.decision() != v:
         raise ValueError("different decision")
-    state = watch.EMPTY
+    state = initial
     trace = []
     prefix = True
     while not s.game.is_terminal():
@@ -62,9 +64,16 @@ def continuation(policy, v, b, z, line):
     return trace, {"events": actual, "score": (1 + s.game.get_rewards()[0]) / 2}
 
 
-def run(base, weights, sources, parent, main, trial, output, check):
+def run(base, weights, sources, parent, main, trial, output, check, sortie=False):
     agent.setup(base)
-    policy = partial(watch.decide, agent.actor, load(weights)["track"])
+    if sortie:
+        mode, label = "horizon", "follow"
+        policy = partial(sortie_follow.decide, agent.actor, exposure.load(weights))
+        initial = sortie_follow.EMPTY
+    else:
+        mode, label = "track", "watch"
+        policy = partial(watch.decide, agent.actor, load(weights)["track"])
+        initial = watch.EMPTY
     if not check:
         output.touch(exist_ok=False)
     expected = records(output) if check else None
@@ -76,19 +85,34 @@ def run(base, weights, sources, parent, main, trial, output, check):
     ):
         scores = {}
         games = []
-        for (f, side), b, ref, alt, z in branches(row, p, q, t, "track"):
+        for (f, side), b, ref, alt, z in branches(row, p, q, t, mode):
             if alt is None:
                 scores[f, side] = (ref["score"],) * 3
                 continue
             at = z["t"]
             v = reconstruct(private_setup(b, 0), 0, f ^ side, ref["events"][:at])
             before = alt["events"][at:]
-            trace, line = continuation(policy, v, b, z, before)
+            trace, line = continuation(policy, v, b, z, before, initial)
             replay_line(b, v, tuple(z["move"]), line)
             scores[f, side] = ref["score"], alt["score"], line["score"]
             root = Simulation(b, v.history).game.get_global_state()[0]
-            old.update(window(root, before, tuple(z["old"])))
-            new.update(window(root, line["events"], tuple(z["old"])))
+            if sortie:
+                for total, branch, events in (
+                    (old, alt, before),
+                    (new, line, line["events"]),
+                ):
+                    total.update(
+                        metrics(
+                            root,
+                            events,
+                            branch["score"],
+                            z["old"][0],
+                            agent.actor.search.material,
+                        )
+                    )
+            else:
+                old.update(window(root, before, tuple(z["old"])))
+                new.update(window(root, line["events"], tuple(z["old"])))
             if trace:
                 edits += 1
                 games.append({"first": f, "side": side, "trace": trace, "line": line})
@@ -103,10 +127,10 @@ def run(base, weights, sources, parent, main, trial, output, check):
     if check and next(expected, None) is not None:
         raise ValueError("extra watch game")
     print("additional changes", edits)
-    print("track six", old)
-    print("watch six", new)
-    for i, label in enumerate(("096", "track")):
-        report(points[i], points[2], labels=(label, "watch"))
+    print(mode if sortie else "track six", old)
+    print(label if sortie else "watch six", new)
+    for i, reference in enumerate(("096", mode)):
+        report(points[i], points[2], labels=(reference, label))
 
 
 if __name__ == "__main__":
@@ -119,4 +143,5 @@ if __name__ == "__main__":
     p.add_argument("trial", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--check", action="store_true")
+    p.add_argument("--sortie", action="store_true")
     run(**vars(p.parse_args()))

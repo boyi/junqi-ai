@@ -1,4 +1,4 @@
-"""Cross timing or commander policies against the same 061 opponent in both seats and initiatives."""
+"""Cross tactical policies against the same 061 opponent in both seats and initiatives."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from junqi.envs.game import Memory, private_setup
 from junqi.search import bomb_plan as plan
-from junqi.search import commander, counter
+from junqi.search import commander, counter, sortie
 from junqi.search.bomb_choice import target
 from junqi.training.storage import append, records
 from scripts import siege_trial as agent
@@ -23,12 +23,15 @@ from scripts.sequence_stress import play
 def setup(base, weights, modes, graph=None, response=None):
     global models, variants, engine
     agent.setup(base)
-    engine = commander if modes[0] in commander.MODES else plan
-    models = (
-        commander.load(weights)["track"]
-        if engine is commander
-        else plan.load(weights, graph, response)
-    )
+    if modes[0] in sortie.MODES:
+        engine = sortie
+        models = sortie.exposure.load(weights)
+    elif modes[0] in commander.MODES:
+        engine = commander
+        models = commander.load(weights)["track"]
+    else:
+        engine = plan
+        models = plan.load(weights, graph, response)
     variants = modes
 
 
@@ -51,7 +54,7 @@ def seat(r, f, p, prev, main):
                 if target(mem, old) is None:
                     mem.push(e)
                     continue
-            elif not commander.candidate(mem, old):
+            elif not engine.candidate(mem, old):
                 mem.push(e)
                 continue
             v = mem.decision()
@@ -128,12 +131,12 @@ def run(
     graph=None,
     response=None,
 ):
-    if not modes or not (
-        set(modes) <= set(plan.MODES) or set(modes) <= set(commander.MODES)
+    if not modes or not any(
+        set(modes) <= set(family.MODES) for family in (plan, commander, sortie)
     ):
         raise ValueError("choose modes from one family")
-    if modes[0] in commander.MODES and (response is not None or graph is not None):
-        raise ValueError("commander models do not use response weights")
+    if modes[0] not in plan.MODES and (response is not None or graph is not None):
+        raise ValueError("only bomb timing models use response weights")
     if "graph" in modes and (graph is None or response is None):
         raise ValueError("missing response or graph weights")
     if len(modes) != len(set(modes)):
@@ -181,7 +184,7 @@ if __name__ == "__main__":
     p.add_argument(
         "--modes",
         nargs="+",
-        choices=plan.MODES + commander.MODES,
+        choices=plan.MODES + commander.MODES + sortie.MODES,
         default=plan.MODES[:3],
     )
     p.add_argument("--graph", type=Path)
