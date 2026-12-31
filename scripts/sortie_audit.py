@@ -8,7 +8,7 @@ import numpy as np
 
 from junqi.envs.game import CAMPS, private_setup, reconstruct
 from junqi.models.policy import load_actor
-from junqi.search import sortie
+from junqi.search import sortie, value_search
 from junqi.search.rescue import Defence
 from junqi.search.tree import Simulation
 from junqi.training.storage import records
@@ -111,6 +111,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     for name in ("base", "source", "parent", "main", "trial"):
         p.add_argument(name, type=Path)
-    p.add_argument("--mode", choices=sortie.MODES, default="horizon")
+    p.add_argument(
+        "--mode", choices=sortie.MODES + value_search.MODES, default="horizon"
+    )
     p.add_argument("--deep", action="store_true")
     audit(**vars(p.parse_args()))
