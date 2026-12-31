@@ -51,9 +51,7 @@ class Player:
                 or policy.opening(v) != policy.opening(before)
             ):
                 raise ValueError("changed pending view")
-            depth = (
-                due.remaining(v.history[-1]) if isinstance(due, policy.Plan) else due
-            )
+            depth = due if isinstance(due, int) else due.remaining(v.history[-1])
             # Even the conditional plan guarantees two more turns, so
             # renewing it cannot shorten any outstanding commitment.
             if self.mode == "rolling" and free:
