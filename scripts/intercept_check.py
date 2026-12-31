@@ -20,7 +20,7 @@ def trace(v, old, raid):
         or v.board[old[1]]
         or 1 not in s.known.get(source, ())
         or not 0 <= station < 30
-        or v.board[station]
+        or (station != old[0] and v.board[station])
         or old[1] == station
     ):
         raise ValueError("bad premise")

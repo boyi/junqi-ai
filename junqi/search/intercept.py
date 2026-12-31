@@ -63,12 +63,16 @@ def staged(v, move, raids):
     history = list(map(event, v.history))
     own = opening(v)
     for src, dst in raids:
+        # Directly interposing on a staging square still requires the
+        # universal certificate. An unmoved blocker, however, can stay.
         if move[1] == dst:
             return False
-        # Source was proved feasible as an engineer, and the new move
-        # leaves its quiet staging square open. It may block the way there.
         b = list(v.board)
         b[move[1]], b[move[0]] = b[move[0]], 0
+        # The original move may have vacated dst. A different mover
+        # leaves an attack here, covered by holds, not a quiet signal.
+        if b[dst]:
+            continue
         b[src] = -1
         if (src, dst) not in moves(b, 1):
             continue

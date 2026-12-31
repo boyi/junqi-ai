@@ -8,7 +8,7 @@ import pytest
 from junqi._engine import interceptions, rail_hold, rail_sorties
 
 from junqi.challenge119 import reverse
-from junqi.envs.game import reconstruct
+from junqi.envs.game import View, reconstruct
 from junqi.search import intercept as policy
 from scripts import intercept_check as audit
 from scripts import intercept_eval as trial
@@ -154,3 +154,31 @@ def test_exit_must_not_leave_the_rail_attack_open():
     assert policy.holds(d, pool, 1) == {(7, 13)}
     assert policy.sorties(d, (7, 13))
     assert policy.escape(u, (7, 12)) is None
+
+
+def test_station_vacated_only_by_the_original_move(monkeypatch):
+    # An officer enters an empty HQ. The engineer can now use its
+    # previous square. Moving the other officer instead leaves it occupied.
+    b = [0] * 60
+    b[1], b[8], b[13], b[16], b[51], b[56] = -12, 5, -13, 3, 11, 12
+    masks = [0] * 60
+    masks[1], masks[13] = 1 << 12, (1 << 1) | (1 << 5)
+    v = View(tuple(b), (False,) * 60, 0, tuple(policy.moves(b, 0)))
+    old, other, raid = (8, 3), (16, 15), (13, 8)
+    assert raid in rail_sorties(b, masks, 0, old)
+
+    def position(v):
+        return audit.ck.State(
+            list(v.board), {1: frozenset({12}), 13: frozenset({1, 5})}, 0
+        )
+
+    monkeypatch.setattr(audit.ck, "position", position)
+    assert audit.trace(v, old, raid)[(*old, 0)][0] == raid
+    with pytest.raises(ValueError, match="bad premise"):
+        audit.trace(v, other, raid)
+    _, q = next(audit.ck.advance(position(v), other))
+    assert q.board[raid[1]] == 5 and 1 in dict(audit.ck.replies(q))[raid]
+    monkeypatch.setattr(
+        policy, "reconstruct", lambda *_: pytest.fail("invented quiet move")
+    )
+    assert policy.staged(v, other, [raid])
