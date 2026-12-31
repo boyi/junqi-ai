@@ -1,16 +1,17 @@
 """Keep the existing Python file server and proxy only the Junqi POST route."""
 
 import argparse
+import json
 from functools import partial
 from http.client import HTTPConnection, HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import json
 
 
 class GameSite(SimpleHTTPRequestHandler):
     # Keep the browser connection warm across moves. The single-threaded
     # inference server still gets a short-lived loopback connection per POST.
     challenge114 = False
+    challenge119 = False
     protocol_version = "HTTP/1.1"
     timeout = 60
     disable_nagle_algorithm = True
@@ -33,6 +34,8 @@ class GameSite(SimpleHTTPRequestHandler):
             backend_port = 18821
         elif self.challenge114 and self.path == "/junqi/114/api":
             backend_port = 18822
+        elif self.challenge119 and self.path == "/junqi/119/api":
+            backend_port = 18823
         else:
             return self.send_error(404)
         address, port = self.connection.getsockname()[:2]
@@ -85,8 +88,10 @@ if __name__ == "__main__":
     parser.add_argument("--bind", required=True)
     parser.add_argument("--directory", required=True)
     parser.add_argument("--challenge-114", action="store_true")
+    parser.add_argument("--challenge-119", action="store_true")
     args = parser.parse_args()
     GameSite.challenge114 = args.challenge_114
+    GameSite.challenge119 = args.challenge_119
     handler = partial(GameSite, directory=args.directory)
     with ThreadingHTTPServer((args.bind, args.port), handler) as site:
         site.serve_forever()

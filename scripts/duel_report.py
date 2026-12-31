@@ -86,7 +86,7 @@ def bound(scores):
     return max(0.0, mean(scores) - math.sqrt(math.log(20) / (2 * len(scores))))
 
 
-def summarize(folder, model, digest, code):
+def summarize(folder, model, digest, code, *, verify=None):
     # The service does not store session or challenge IDs. Two colours at
     # the same absolute starter imply opposite initiatives, not a known pair.
     groups = defaultdict(lambda: defaultdict(list))
@@ -111,6 +111,8 @@ def summarize(folder, model, digest, code):
         score = None
         if "result" in rec:
             audit.update(review(rec))
+            if verify is not None:
+                audit.update(verify(rec))
             winner = rec["result"][0]
             score = 0.5 if winner == 2 else float(winner != side)
             results["draw" if winner == 2 else "win" if score else "loss"] += 1

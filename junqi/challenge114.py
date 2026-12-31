@@ -24,13 +24,18 @@ FILES = (
 )
 
 
-def load(root=ROOT):
-    manifest = root / "configs/challenge114.json"
+def verified(root, tag, files, name):
+    manifest = root / "configs" / name
     raw = manifest.read_bytes()
-    blobs = {name: (root / name).read_bytes() for name in FILES}
+    blobs = {name: (root / name).read_bytes() for name in files}
     expected = {name: sha256(data).hexdigest() for name, data in blobs.items()}
-    if json.loads(raw) != {"model": TAG, "retry": False, "sha256": expected}:
-        raise ValueError("unexpected 114 challenge weights or options")
+    if json.loads(raw) != {"model": tag, "retry": False, "sha256": expected}:
+        raise ValueError(f"unexpected {tag} challenge weights or options")
+    return manifest, sha256(raw).hexdigest(), blobs
+
+
+def load(root=ROOT):
+    manifest, digest, blobs = verified(root, TAG, FILES, "challenge114.json")
     # The loaders accept paths. Give them only the bytes we verified.
     with TemporaryDirectory() as folder:
         paths = []
@@ -40,7 +45,7 @@ def load(root=ROOT):
             paths.append(path)
         player = BreakthroughPlayer(*paths, retry=False)
     human.engine_version()
-    return manifest, PlannedTrial(player, sha256(raw).hexdigest())
+    return manifest, PlannedTrial(player, digest)
 
 
 class ChallengeHandler(Handler):
@@ -51,26 +56,34 @@ class ChallengeHandler(Handler):
         self.send_error(404)
 
 
-def main():
+def serve(tag, loader, port, folder, *, report=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=18822)
+    parser.add_argument("--port", type=int, default=port)
     parser.add_argument("--summary", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
     os.environ.setdefault(
-        "JUNQI_STUDY", str(Path.home() / ".local/state/junqi-ai/volunteers114")
+        "JUNQI_STUDY", str(Path.home() / ".local/state/junqi-ai" / folder)
     )
-    path, trial = load()
+    path, trial = loader()
     if args.summary:
-        stats = human.summarize(
-            human.directory(), TAG, trial.digest, human.engine_version()
+        stats = (
+            report(trial)
+            if report
+            else human.summarize(
+                human.directory(), tag, trial.digest, human.engine_version()
+            )
         )
         print(json.dumps(stats, indent=2))
         return
-    ChallengeHandler.service = Service(trials={TAG: (path, trial)})
+    ChallengeHandler.service = Service(trials={tag: (path, trial)})
     ChallengeHandler.service.catalog()
     with HTTPServer(("127.0.0.1", args.port), ChallengeHandler) as server:
         server.serve_forever()
+
+
+def main():
+    serve(TAG, load, 18822, "volunteers114")
 
 
 if __name__ == "__main__":
