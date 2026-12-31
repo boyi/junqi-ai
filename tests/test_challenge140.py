@@ -104,3 +104,54 @@ def test_public_waiting_move_retargets_all_four_games_independently(
         with pytest.raises(ValueError, match="different defence history"):
             state.promise.depth(state.promise.root)
     assert not list(tmp_path.iterdir())
+
+
+def test_overridden_continuation_drops_the_old_attack_in_both_players(monkeypatch):
+    from junqi.search.advance140 import AdvancePlayer, Promise, State
+    from scripts import intercept_eval as offline
+
+    data = json.loads((ROOT / "tests/intercept_21.json").read_text())
+    own = [0] * 30 + data["own"]
+    h = data["events"]
+    root = reconstruct(own, 0, 0, h[:2])
+    previous = tuple(h[2][1:3])
+    kept = tuple(h[4][1:3])
+    played = tuple(h[6][1:3])
+    v = reconstruct(own, 0, 0, h[:6])
+    refused = next(m for m in v.actions if m != played)
+    plan = intercept.Plan(root, previous, previous, (), True)
+    attack = object()
+
+    class Base:
+        actor = None
+
+        def step(self, own, side, first, events, pending):
+            if len(events) == 4:
+                assert pending is None
+                return kept, attack
+            if len(events) == 6:
+                assert pending is attack
+                return refused, object()
+            assert len(events) == 8 and pending is None
+            return tuple(h[8][1:3]), None
+
+    monkeypatch.setattr(
+        intercept, "finish", lambda actor, v, m, depth: kept if depth == 2 else played
+    )
+    monkeypatch.setattr(intercept, "propose", lambda *a, **k: None)
+    monkeypatch.setattr(intercept, "escape", lambda *a: None)
+    monkeypatch.setattr(offline.pe, "controller", lambda _: Base())
+    web = AdvancePlayer(Base())
+    trial = offline.Player("escape")
+    trial.pending = (root, previous, plan)
+    state = State(None, Promise(root, previous, plan), True)
+    pending = None
+    for t in (4, 6, 8):
+        a, state = web.step(own, 0, 0, h[:t], state)
+        b, pending = trial.step(own, 0, 0, h[:t], pending)
+        assert a == b == tuple(h[t][1:3])
+        assert state.base is pending
+        if t == 4:
+            assert pending is attack and state.promise is not None
+        else:
+            assert pending is None and state.promise is None

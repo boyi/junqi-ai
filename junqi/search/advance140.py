@@ -53,7 +53,9 @@ class AdvancePlayer:
             depth = state.promise.depth(v)
             move = intercept.finish(self.actor, v, old, depth)
             if move != old:
-                post = state.base
+                # Neither a previous plan nor its continuation matches
+                # the history after a different move was played.
+                post = None
             if depth == 2:
                 promise = Promise(v, move)
         elif state.base is None and post is None:

@@ -63,7 +63,7 @@ class Player:
             chosen = policy.finish(self.actor, v, old, depth)
             self.pending = (v, chosen, 1) if depth == 2 else None
             self.actions.append({"at": n, "old": old, "move": chosen, "depth": depth})
-            return rotate(chosen, seat), post if old == chosen else state
+            return rotate(chosen, seat), post if old == chosen else None
         if free:
             p = policy.propose(
                 self.actor,
