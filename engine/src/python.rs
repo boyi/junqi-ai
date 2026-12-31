@@ -138,6 +138,19 @@ fn rail_breach(
 }
 
 #[pyfunction]
+fn approach_losses(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    actions: Vec<Action>,
+    depth: usize,
+    budget: usize,
+) -> PyResult<Vec<bool>> {
+    forcing::defence::approach::losses(board, ranks, quiet, actions, depth, budget)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn extended_defence(
     board: Board,
     ranks: [u16; 60],
@@ -302,6 +315,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(flank_cover, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
     m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
+    m.add_function(wrap_pyfunction!(approach_losses, m)?)?;
     m.add_function(wrap_pyfunction!(extended_defence, m)?)?;
     m.add_function(wrap_pyfunction!(joint_defence, m)?)?;
     m.add_function(wrap_pyfunction!(third_defence, m)?)?;
