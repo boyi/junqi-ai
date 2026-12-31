@@ -39,6 +39,11 @@ def armies(search, v, *, seed, count=DRAWS):
     pred = posterior(search, v, ev, search.distribution(ev, v.history))
     sampler = Sampler(ev, pred.tolist())
     layout = distribution(search.layout_net, v.history).tolist()
+    return complete(v, sampler, layout, seed=seed, count=count)
+
+
+def complete(v, sampler, layout, *, seed, count):
+    """Match the remaining identities conditional on a joint rear layout."""
     # Never derive a random stream from a record ID, original opponent or game result.
     rng = Random(crc32(repr((seed, v.board, v.history)).encode()))
     result = []
