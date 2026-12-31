@@ -28,8 +28,18 @@ def setup():
     player = Player()
 
 
+def resolve_ties(actor, views, logits):
+    """Break batch-dependent near ties by evaluating the individual observation."""
+    if logits.shape[1] < 2:
+        return
+    top = logits.topk(2, dim=1).values
+    for k in ((top[:, 0] - top[:, 1]) <= 1e-4).nonzero().flatten().tolist():
+        v = views[k]
+        logits[k, : len(v.actions)] = actor(encode([v], informed=True))[0]
+
+
 @torch.no_grad()
-def play(group, seat, modes=MODES, *, gates=True, prefix=()):
+def play(group, seat, modes=MODES, *, gates=True, prefix=(), intervene=None):
     """In stress tests replay only the opponent moves. Verify our entire prefix."""
     tables = []
     for _, _, b in group:
@@ -50,6 +60,8 @@ def play(group, seat, modes=MODES, *, gates=True, prefix=()):
         turns = [r[0] for r in env.decisions(active)]
         views = [memories[k][p].decision() for k, p in zip(active, turns, strict=True)]
         logits = player.actor(encode(views, informed=True))
+        if intervene is not None:
+            resolve_ties(player.actor, views, logits)
         picked = []
         for ix, (k, p, v, top) in enumerate(
             zip(active, turns, views, logits.argmax(1).tolist(), strict=True)
@@ -64,6 +76,8 @@ def play(group, seat, modes=MODES, *, gates=True, prefix=()):
                 if states[k].until != prev.until:
                     t = len(v.history)
                     offers[k] = [t, (states[k].until - t) // 2]
+                if intervene is not None:
+                    choice = intervene(k, v, choice, tuple(offers[k]))
             move = rotate(v.actions[choice], p)
             if p != seat and len(v.history) < len(prefix):
                 move = rotate(prefix[len(v.history)][1:3], seat)
