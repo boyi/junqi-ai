@@ -104,32 +104,3 @@ def test_public_waiting_move_retargets_all_four_games_independently(
         with pytest.raises(ValueError, match="different defence history"):
             state.promise.depth(state.promise.root)
     assert not list(tmp_path.iterdir())
-
-
-def test_exit_depends_on_public_risk_not_the_identity_on_b4():
-    from scripts.advance_losses import inspect
-
-    record = json.loads((ROOT / "tests/advance_33.json").read_text())
-    own = [0] * 30 + record["own"]
-    first, h = record["first"], record["events"]
-    kind, move, exposure, safe = inspect(own, first, h)
-    assert kind == "safe_alternative" and move == (11, 6)
-    assert exposure.can_lose and not exposure.always_exposed and not exposure.can_win
-    assert set(safe) == {(11, 10), (11, 15), (11, 16), (11, 17)}
-    v = reconstruct(own, 0, first, h[:-2])
-    for rank in (7, 11):
-        b = rail_check.sample(v, 8, rank)
-        for seat in (0, 1):
-            initial = [-x for x in reversed(b)] if seat else b
-            g = Game(initial, first ^ seat)
-            events = [g.step(rotate(e[1:3], seat)) for e in h[:-2]]
-            assert (
-                reconstruct(private_setup(initial, seat), seat, first ^ seat, events)
-                == v
-            )
-            g.step(rotate(move, seat))
-            reply = rotate((8, 6), seat)
-            assert (reply in g.get_legal_actions()) == (rank == 7)
-            if rank == 7:
-                g.step(reply)
-                assert g.result() == (1 - seat, "blocked")

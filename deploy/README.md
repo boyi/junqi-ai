@@ -61,12 +61,3 @@ python3 deploy/static_site.py 8080 --bind 127.0.0.1 --directory "$site"
 报告中的胜负均从 AI 视角计算，和棋半分。`audit.verified_games` 与 `audit.verified_ai_moves` 为通过双向核对的盘数和 AI 着数，空样本时计数项可能省略。`matched_score` 比较同一浏览器、同一开局颜色为先手、双方执色均有完局的分组。没有保存配对标识，不能认定为连续的两盘。`balanced_score` 保留未完局和只玩单边的浏览器，未完成和缺失的另一执方均按 AI 零分，先在每组内对两边等权，再对同一浏览器的各先手颜色等权，最后对浏览器等权。
 
 `balanced_lower95` 是固定分析时点、浏览器组独立假设下的单侧下界。反复查看后挑一个有利的时点无法维持同一置信水平。自愿样本无法保证玩家身份、水平或代表性，浏览器数也不等于人数。机器测试、换边重复和其他版本的实战均不能计作 119 的真人胜局。
-
-## 独立的 140 双局挑战
-
-140 和 119 使用相同的四份冻结文件，服务按 `configs/challenge140.json` 重新核验。使用这个版本的 Rust 扩展、Python 源码和脚本。把版本目录和棋谱目录放在静态站点之外，保持 061、114、119 的页面、路由、进程和统计不变。
-
-1. 在独立版本目录运行 `python -B -m junqi.challenge140 --summary`。使用 `deploy/junqi-140.service` 或 `python -B -m junqi.challenge140 --port 18824` 启动回环服务。私有记录默认在 `~/.local/state/junqi-ai/volunteers140`。测试报名时用隔离进程和临时的 `JUNQI_STUDY`。
-2. 在暂存目录复制旧首页为 `index.html`，复制 `junqi/web/index.html` 为 `duel-140.html`，按 [140 的复现步骤](../docs/TACTIC-140.md#复现) 生成 `140.html`。执行 `python deploy/duel_link.py --add-140 "$stage" "$newhome"`。它只接受已经有 119 邀请的首页。
-3. 备份旧首页和代理配置。在临时端口验证新版 `deploy/static_site.py`，保留已有参数，追加 `--challenge-140`，只转发 `POST /junqi/140/api` 到 18824。空闲时切换 8080 的静态代理，核对原各版本的访客棋局能继续。再将两个新页面放到 `/junqi/` 下，原子替换首页。公网检查只试玩。回退时先恢复原首页，140 在途对局结束后再下线其余页面、路由和服务，保留私有记录。
-4. 使用同一版本、权重及记录目录运行 `python -B -m junqi.challenge140 --summary`。统计方法与 119 一致，另行核验 140 的跨步防守计划。仅分享汇总数字。未结束、未配对和空样本的解释见上节。
