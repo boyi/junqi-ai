@@ -124,6 +124,10 @@ def estimates(search, sims):
 class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
+    @staticmethod
+    def shortlist(v, ranked):
+        return sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
+
     def __init__(self, payload):
         self.contain = payload.get("contain", False)
         if self.contain and payload["kind"] != "endgame":
@@ -1024,7 +1028,7 @@ class Search:
                     ranked, self.material, self.strength, v, evidence, pred, guard, self.counter,
                     self.mobility,
                 )
-            choices = sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
+            choices = self.shortlist(v, ranked)
             weights = {a: ranked[a] if a in choices else 0.0 for a in v.actions}
         own = opening(v)
         root, tree = Node(v.actions, prior), {}
