@@ -1,9 +1,18 @@
 """Post-hoc probe for returning after a different piece has been exchanged."""
 
+from junqi._engine import moves
+
 from junqi.envs.game import reconstruct, rotate
 from junqi.search.rescue import Defence
 from scripts import regroup_search as search
 from scripts.assault_search import safe_replacement
+
+
+def direct(x, y):
+    """Block every other cell so the engine cannot traverse a rail detour."""
+    board = [11] * 60
+    board[x], board[y] = 2, 0
+    return (x, y) in moves(board, 0)
 
 
 def candidate(v, move):
@@ -20,8 +29,7 @@ def candidate(v, move):
         and w[2] == b[2]
         and move == a[1:3][::-1]
         and len(set(a[1:3] + u[1:3] + b[1:3])) == 6
-        and abs(x // 5 - y // 5) <= 1
-        and abs(x % 5 - y % 5) <= 1
+        and direct(x, y)
     )
 
 

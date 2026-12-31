@@ -344,3 +344,14 @@ def test_delayed_return_with_only_public_history(monkeypatch):
     trial = order.Trial(search.reserve.player, head)
     assert order.rotate(trial.step(*args)[0], seat) == (30, 36)
     assert not trial.trace[-1]
+
+
+def test_order_requires_a_direct_road_even_for_engineers():
+    for x, y in [(26, 31), (28, 33), (25, 31), (6, 10), (25, 27)]:
+        empty = [0] * 60
+        empty[x] = 1
+        assert (x, y) in order.moves(empty, 0)
+        assert not order.direct(x, y)
+        assert not order.direct(59 - x, 59 - y)
+    for x, y in [(25, 30), (27, 32), (32, 31), (11, 15), (48, 52)]:
+        assert order.direct(x, y) and order.direct(59 - x, 59 - y)
