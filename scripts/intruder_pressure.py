@@ -8,6 +8,7 @@ import torch
 from junqi._engine import Game
 
 from junqi.models.policy import load_actor
+from junqi.search import tempo
 from junqi.search.intruder import decide
 from junqi.search.recall import survey
 from junqi.search.rescue import Defence
@@ -45,7 +46,7 @@ def second_replies(sim, board):
     return len(actions)
 
 
-def continuation(actor, v, plan, total):
+def continuation(actor, v, plan, total, deferred=None):
     d = Defence(v)
     held = d.check(v.actions, 1, True)
     if len(held) == len(v.actions):
@@ -55,14 +56,17 @@ def continuation(actor, v, plan, total):
     else:
         proposal = choose(actor, v)
         total["policy"] += 1
-    response = decide(actor, v, proposal, plan)
+    if deferred is not None and len(held) != len(v.actions):
+        response = tempo.decide(actor, v, proposal, tempo.Pending(plan, deferred))
+    else:
+        response = decide(actor, v, proposal, plan)
     total["different"] += int(response.move != proposal)
     if not held:
         total["conditional"] += 1
     return response.move
 
 
-def exercise(actor, v, q, total):
+def exercise(actor, v, q, total, deferred=None):
     seen = {}
     samples = survey(v, v.history[-1][2], q.plan.ranks)
     if not samples or len(samples) != len(q.plan.ranks) * 3:
@@ -84,7 +88,7 @@ def exercise(actor, v, q, total):
                 continue
             u = t.decision()
             if u not in seen:
-                seen[u] = continuation(actor, u, q.plan, total)
+                seen[u] = continuation(actor, u, q.plan, total, deferred)
             t.move(seen[u])
             total["second"] += second_replies(t, b)
 
@@ -103,7 +107,7 @@ def run(base, trial, paths):
             a = choose(actor, v)
             q = decide(actor, v, a)
             if (
-                game["mode"] != "109"
+                game["mode"] not in ("109", "110")
                 or game["side"] != r["events"][log["t"]][0]
                 or a != tuple(log["old"])
                 or not q.plan
@@ -111,7 +115,7 @@ def run(base, trial, paths):
                 or q.plan.ranks != tuple(log["covered"])
             ):
                 raise ValueError("incorrect intervention")
-            exercise(actor, v, q, total)
+            exercise(actor, v, q, total, a if game["mode"] == "110" else None)
             print(n + 1, total, flush=True)
     print("complete", total)
 
