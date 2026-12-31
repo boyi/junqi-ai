@@ -16,7 +16,7 @@
 - **33 局**，第 71 手连长 H2 → I3 进入行营。第 81 手又放弃去 F2，走 F5，最后拖到连续 70 手未交战。只看第一次改走无法发现第二步调动的价值。
 - **77 局**，对方军旗已经暴露在 A4。原策略第 95 手旅长 J4 → K4，第 115 手夺旗。兼顾退路时第 95 手改去 I3，最难应对的分支从 1 条退路增至 5 条，胜局却变成和局。只比覆盖时第 109 手放弃进 D5，折返 K5，反而在第 122 手丢旗。
 - **98 局**，第 88 手连长从 C2 改去 D3。直到第 130 手仍在往 D3 调动。随后连长经 C3、B3、B2，第 150 手夺旗。这盘和 77 局说明，敌旗已亮时，简单禁止退让也会错过机会。
-- **旧阵 42 局**，第 126、134 手师长都从 K4 改去 K2。只做这两次改动，第 205 手仍和。第 144 手从 G3 改去 G5，短期覆盖从 9 提升到 16。对手 D1 → K1，师长按约束在第 146 手走向 C5，放弃原定的 K5。第 149 手被夺旗，超出了两次敌方行动的检查范围。这个实验定位到第三次计划，尚未把首着和后续应手的影响拆开。
+- **旧阵 42 局**，第 126、134 手师长都从 K4 改去 K2。只做这两次改动，第 205 手仍和。第 144 手从 G3 改去 G5，短期覆盖从 9 提升到 16。对手 D1 → K1，师长按约束在第 146 手走向 C5，放弃原定的 K5。第 149 手被夺旗，超出了两次敌方行动的检查范围。下文再拆开检查续着。
 
 ## 一套看得见、走得出的应手
 
@@ -64,6 +64,19 @@
 
 实体对局 159 次改走之后，下一次实际观察全部命中应手表，未在四个半回合内输棋。重抽仍来自同一个信念模型，抽样次数不代表独立对局数。它只能检验短期应手的泛化。下一步应同时评估赶到双方军旗所需的时间和连续多次改走后的整局价值，尤其要保留第 77 和第 42 局这样的负例。
 
+## 追加检查，防止短期计划锁死下一着
+
+拆开 136 第 42 局的第三次计划。保持前 145 手相同，分别走应手表许可的 12 种走法，随后交回 119。换边实测全部第 149 手丢旗。唯一没有两轮必败证明的 G5 → K5 被短期应手表排除，单独恢复它却能第 205 手守和。
+
+增加可选的 `--veto`。首着落子前，逐个重建可能的公开分支。如果某个分支的许可续着全部有两轮必败证明，而表外还有未证败的合法走法，就放弃整项计划，沿用基础策略。未证败仍有风险。该检查不等实际敌着出现，也不改写已经执行的承诺。
+
+对前述 448 局重新检查原计划，只有 5 局的计划触发否决。从开局在两个座位重走这 5 局。136 第 42 局保留第 144 手 G1，最终和棋。138 第 77 局保留第 101 手 K2，第 209 手胜。另三局得分不变。对各批原策略共改善 8 局、恶化 0 局、净增 4.5 分。三批已用于诊断，以上是事后回归。
+
+追加批次 138b 以 4502138 为种子，16 组 64 局。两种退路策略逐手一致，4 局启动 18 次计划，没有触发否决造成的分歧。对 119 从 34 胜 4 和 26 负变为 34 胜 3 和 27 负，净少 0.5 分，得分率差 −0.78 个百分点，区间 [−2.34, 0]。本批未验证优势。
+
+- 第 29 局第 97 手排长 D3 → D4，放弃 E2，覆盖从 2 增至 15。只做这第一次就从和变负，做前 2 至 6 次也都输。
+- 第 21 局两版均第 104 手丢旗。第 101 手的 16 份样本都没把 D5 当成工兵，实际 D5 → K2 排雷未命中应手表。重抽有 1 份 D5 为工兵，在该假设下逐一穷举，8 个合法走法都不能守过对手两次行动。应更早检查工兵转弯，不宜归因于第 101 手的落点。
+
 ## 复现
 
 按 [136](TACTIC-136.md#复现) 和 [137](TACTIC-137.md#复现) 准备模型、new136.jsonl、new137.jsonl、held137.jsonl 与 tuned.pt。重新构建带 Python 绑定的本仓库 Rust 扩展。下列命令在仓库根目录执行，输出用新路径。只做 138 独立比较时，可跳过旧阵步骤，复盘命令只传第一组输入。
@@ -74,7 +87,8 @@ sh scripts/build.sh
 cargo test --locked --manifest-path engine/Cargo.toml
 python -m pytest -q tests/test_escape_plan.py
 python -m scripts.formation_eval configs/formation121.json new138.jsonl --strong --count 32 --workers 5 --seed 4501138 --split test
-for n in 138 136 137
+python -m scripts.formation_eval configs/formation121.json new138b.jsonl --strong --count 16 --workers 6 --seed 4502138 --split test
+for n in 138 136 137 138b
 do
   set -- --run "$n" "new$n.jsonl"
   if [ "$n" = 137 ]
@@ -82,15 +96,19 @@ do
     set -- "$@" --tree held137.jsonl --weights tuned.pt
   fi
   python -m scripts.escape_eval "wide$n.jsonl" "$@"
+  python -m scripts.escape_eval "guard$n.jsonl" "$@" --veto
+  python -m scripts.escape_report "guard$n.json" "$@" --wide "guard$n.jsonl"
   python -m scripts.escape_eval "narrow$n.jsonl" "$@" --narrow
   python -m scripts.escape_report "score$n.json" "$@" --wide "wide$n.jsonl" --narrow "narrow$n.jsonl"
 done
 python -m scripts.escape_ablation new138.jsonl wide138.jsonl 33 77 98
 python -m scripts.escape_ablation new136.jsonl wide136.jsonl 42
+python -m scripts.escape_ablation new138b.jsonl wide138b.jsonl 29
 python -m scripts.escape_study study.html \
   --set 138 new138.jsonl wide138.jsonl narrow138.jsonl - - \
   --set 137 new137.jsonl wide137.jsonl narrow137.jsonl held137.jsonl tuned.pt \
   --set 136 new136.jsonl wide136.jsonl narrow136.jsonl - -
+python -m scripts.escape_study guard.html --veto --set 138 new138.jsonl guard138.jsonl wide138.jsonl - - --set 136 new136.jsonl guard136.jsonl wide136.jsonl - - --set 137 new137.jsonl guard137.jsonl wide137.jsonl held137.jsonl tuned.pt --set 138b new138b.jsonl guard138b.jsonl wide138b.jsonl - -
 ```
 
-离线页面列出全部 47 局发生改走的棋谱，可从开局播放 141 条路线，跳到每次计划的首着。只包含己方初始阵形、公开棋谱、分数和改走摘要。教学题单列，不放入实战棋盘。
+study.html 比较两种初版方案，含 47 局。guard.html 比较加检查前后，含追加批次共 51 局。均只显示我方视角。

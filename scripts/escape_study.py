@@ -85,7 +85,7 @@ def decision(p):
     ]
 
 
-def pack(g, i, r, h, y, rows):
+def pack(g, i, r, h, y, rows, modes):
     at = min(q["plans"][0]["at"] for q in rows if q["plans"])
     b = r["board"]
     games = []
@@ -109,30 +109,53 @@ def pack(g, i, r, h, y, rows):
     verdict = " / ".join(labels[int(q["score"] * 2)] for q in games)
     caption = f"{g} · 局 {i}　{verdict}"
     note = f"第 {at + 1} 手从 {square(h[at][1])} 出发，原策略走到 {square(h[at][2])}。"
-    note += NOTES.get((g, i), "")
+    if rows[0].get("veto"):
+        note += {
+            ("136", 42): "对比第 144 手。放弃去 G5，就不必在第 146 手被迫远离军旗。",
+            ("138", 77): "第 101 手保留 K2，放弃去 J4。旅长后来仍有机会夺旗。",
+        }.get((g, i), "")
+    else:
+        note += NOTES.get((g, i), "")
     end = "　".join(
         f"{name} {len(q['decisions'])} 次"
-        for name, q in zip(("只比覆盖", "兼顾退路"), games[1:], strict=True)
+        for name, q in zip(modes, games[1:], strict=True)
     )
+    if rows[0].get("veto"):
+        for t, (a, b) in enumerate(
+            zip(games[1]["moves"], games[2]["moves"], strict=False)
+        ):
+            if a != b:
+                games[2]["decisions"].append(
+                    [
+                        t,
+                        f"第 {t + 1} 手 · 保留 {square(b[2])}",
+                        f"放弃去 {square(a[2])} 的计划。它有一条分支会迫使我方走入必败局面。",
+                    ]
+                )
+                games[2]["decisions"].sort()
+                break
     changed = any(q["score"] != y for q in games)
     return (not changed, g != "138", i), value, (g, 0, caption, note, end)
 
 
 @torch.no_grad()
-def run(output, sets):
+def run(output, sets, veto):
     audit.trial.arena.search.setup()
+    modes = ("兼顾退路", "排除必败") if veto else ("只比覆盖", "兼顾退路")
     cases = []
     for g, source, wide, narrow, tree, weights in sets:
-        if not g.isdecimal():
-            raise ValueError("numeric batch only")
+        if not g.isdecimal() and g != "138b":
+            raise ValueError("invalid batch")
         for (_, i, _, r), h, y, rows in audit.records(
             [(g, Path(source))],
             None if tree == "-" else Path(tree),
             None if weights == "-" else Path(weights),
             [Path(wide), Path(narrow)],
         ):
+            if bool(rows[0].get("veto")) != veto or rows[1].get("veto"):
+                raise ValueError("unexpected policy")
             if any(q["plans"] for q in rows):
-                cases.append(pack(g, i, r, h, y, rows))
+                cases.append(pack(g, i, r, h, y, rows, modes))
     cases.sort(key=lambda c: c[0])
     _, packs, notes = zip(*cases, strict=True)
     page = render(
@@ -140,7 +163,7 @@ def run(output, sets):
         studies=notes,
         title="最后一枚棋往哪走？",
         number=138,
-        labels=("原策略", "只比覆盖", "兼顾退路"),
+        labels=("原策略", *modes),
         footer="与带搜索的 061 进行的机器对局。137 批次以 137 为原策略，其他批次以 119 为原策略。覆盖数指 16 次抽样中，能用同一套公开应手守过对手两次行动的样本数。退路数指最难应对的公开分支中还有几种安全走法。",
     )
     panel, js = (
@@ -174,6 +197,7 @@ def run(output, sets):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("output", type=Path)
+    p.add_argument("--veto", action="store_true")
     p.add_argument(
         "--set",
         dest="sets",

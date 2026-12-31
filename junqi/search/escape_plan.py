@@ -6,7 +6,7 @@ import torch
 
 from junqi._engine import public_coverage
 from junqi.agents.inference import neural_prior
-from junqi.envs.game import Action, View
+from junqi.envs.game import Action, View, reconstruct
 from junqi.search.evidence import Evidence
 from junqi.search.last_contact import last
 from junqi.search.paired_reply import check
@@ -162,3 +162,23 @@ def follow(actor, v, old, plan):
     safe = d.check(allowed, 1, True)
     prior = dict(zip(v.actions, neural_prior(actor, v), strict=True))
     return max(sorted(safe or allowed), key=prior.get)
+
+
+def refuted(choice):
+    """Reject a plan before moving if it can force us to play a proven loss."""
+    v = choice.root
+    h = list(map(event, v.history))
+    own = opening(v)
+    for events, allowed in choice.new.replies.items():
+        u = reconstruct(own, 0, h[0][0], h + list(events))
+        other = set(u.actions) - set(allowed)
+        if not other:
+            continue
+        d = Defence(u)
+        # Every stored option has a refutation within two enemy moves.
+        # An alternative without that proof may still lose.
+        if len(d.check(allowed, 2, False)) == len(allowed) and other - d.check(
+            sorted(other), 2, False
+        ):
+            return True
+    return False

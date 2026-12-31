@@ -112,6 +112,8 @@ def audit(actor, own, first, line, row, wide):
         p = plan.propose(actor, v, tuple(change["old"]), wide=wide)
         if not p or json.loads(json.dumps(trial.describe(p))) != change:
             raise ValueError("different proposal")
+        if row.get("veto") and plan.refuted(p):
+            raise ValueError("follow-up forced a loss")
         tally.update(crosscheck(actor, p))
         tally[p.cause] += 1
         due = t + 2

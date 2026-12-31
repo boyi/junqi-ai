@@ -31,7 +31,7 @@ def describe(p):
 
 
 class Player:
-    def __init__(self, net=None, wide=True):
+    def __init__(self, net=None, wide=True, veto=False):
         self.raw = search.pe.controller("119")
         self.actor = self.raw.actor
         self.base = (
@@ -43,6 +43,7 @@ class Player:
         self.follow = []
         self.due = None
         self.wide = wide
+        self.veto = veto
 
     def step(self, own, seat, first, h, pending=None):
         n = len(h)
@@ -66,7 +67,7 @@ class Player:
             return a, post
         v = reconstruct(own, seat, first, h)
         p = plan.propose(self.actor, v, rotate(a, seat), wide=self.wide)
-        if p:
+        if p and not (self.veto and plan.refuted(p)):
             self.plans.append(p)
             self.due = p
             return rotate(p.new.move, seat), post
@@ -97,10 +98,10 @@ def control(job, row, net):
     return h, score, key
 
 
-def play(b, first, net, wide):
+def play(b, first, net, wide, veto):
     outputs = []
     for seat in (0, 1):
-        p = Player(net, wide)
+        p = Player(net, wide, veto)
         h, y = arena.play(p, b, first, seat)
         if y != arena.result(b, first, h):
             raise ValueError("wrong result")
@@ -127,7 +128,7 @@ def play(b, first, net, wide):
 
 @torch.no_grad()
 def replay(case):
-    (job, row), weights, wide = case
+    (job, row), weights, wide, veto = case
     group, i, version, r = job
     if version != "119":
         raise ValueError("unexpected baseline")
@@ -142,12 +143,14 @@ def replay(case):
         "score": score,
         "plans": [],
     }
+    if veto:
+        result["veto"] = True
     start = scan(
         search.pe.controller(version).actor, private_setup(b, 0), first, h, wide
     )
     if start is None:
         return result
-    line, y, plans, follow = play(b, first, net, wide)
+    line, y, plans, follow = play(b, first, net, wide, veto)
     if plans:
         t = len(plans[0].root.history)
         if t < start or h[:t] != line[:t] or tuple(h[t][1:3]) != plans[0].old.move:
@@ -168,11 +171,11 @@ def jobs(runs, tree):
             yield job, None
 
 
-def run(runs, tree, weights, output, workers, narrow):
+def run(runs, tree, weights, output, workers, narrow, veto):
     if bool(tree) != bool(weights):
         raise ValueError("supply tree and weights together")
     arena.search.setup()
-    cases = ((item, weights, not narrow) for item in jobs(runs, tree))
+    cases = ((item, weights, not narrow, veto) for item in jobs(runs, tree))
     with (
         output.open("x") as f,
         ProcessPoolExecutor(workers, initializer=arena.search.setup) as pool,
@@ -197,5 +200,6 @@ if __name__ == "__main__":
     p.add_argument("--weights", type=Path)
     p.add_argument("--tree", type=Path)
     p.add_argument("--narrow", action="store_true")
+    p.add_argument("--veto", action="store_true")
     p.add_argument("--workers", type=int, default=3)
     run(**vars(p.parse_args()))

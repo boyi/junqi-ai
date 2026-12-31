@@ -224,3 +224,25 @@ def test_136_game_123_escape_before_the_losing_probe(monkeypatch):
     assert ep.Defence(u).check(u.actions, 2, True) == {(8, 13)}
     # Escape doesn't overrule a flag probe. It must act earlier.
     assert ep.propose(actor, u, (8, 3)) is None
+
+
+def test_136_game_42_reject_commitment_before_it_forces_a_loss():
+    row = json.loads(Path(__file__).with_name("escape_42.json").read_text())
+    h = row["events"]
+    own = [0] * 30 + row["own"]
+    v = reconstruct(own, 0, row["first"], h)
+    actor = SimpleNamespace(
+        search=SimpleNamespace(distribution=lambda ev, h: torch.ones(25, 12) / 12)
+    )
+    old, new = ep.routes(v, ep.worlds(actor, v), [(32, 30), (32, 34)])
+    key = ((0, 32, 34, 0, -1, -1), (1, 15, 50, 0, -1, -1))
+    allowed = set(new.replies[key])
+    u = reconstruct(own, 0, row["first"], h + list(key))
+    lost = ep.Defence(u).check(u.actions, 2, False)
+    assert allowed and allowed <= lost
+    assert set(u.actions) - lost == {(34, 54)}
+    candidate = ep.Plan(v, old, new, "coverage")
+    assert ep.refuted(candidate)
+    # Releasing the entire choice set cannot bind us to a losing subset.
+    unrestricted = replace(new, replies={key: u.actions})
+    assert not ep.refuted(replace(candidate, new=unrestricted))
