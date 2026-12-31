@@ -1,4 +1,4 @@
-"""Cross timing policies against the same 061 opponent in both seats and initiatives."""
+"""Cross timing or commander policies against the same 061 opponent in both seats and initiatives."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from junqi.envs.game import Memory, private_setup
 from junqi.search import bomb_plan as plan
-from junqi.search import counter
+from junqi.search import commander, counter
 from junqi.search.bomb_choice import target
 from junqi.training.storage import append, records
 from scripts import siege_trial as agent
@@ -21,9 +21,14 @@ from scripts.sequence_stress import play
 
 
 def setup(base, weights, modes, graph=None, response=None):
-    global models, variants
+    global models, variants, engine
     agent.setup(base)
-    models = plan.load(weights, graph, response)
+    engine = commander if modes[0] in commander.MODES else plan
+    models = (
+        commander.load(weights)["track"]
+        if engine is commander
+        else plan.load(weights, graph, response)
+    )
     variants = modes
 
 
@@ -38,17 +43,24 @@ def seat(r, f, p, prev, main):
     pending = dict.fromkeys(variants)
     out = {}
     for t, e in enumerate(events):
-        if not pending or 10 not in mem.board:
+        if not pending or (engine is plan and 10 not in mem.board):
             break
         old = tuple(e[1:3])
-        if not e[0] and available(trace, t) and target(mem, old) is not None:
+        if not e[0] and available(trace, t):
+            if engine is plan:
+                if target(mem, old) is None:
+                    mem.push(e)
+                    continue
+            elif not commander.candidate(mem, old):
+                mem.push(e)
+                continue
             v = mem.decision()
-            picks = plan.consider(agent.actor, v, old, models, pending)
+            picks = engine.consider(agent.actor, v, old, models, pending)
             # Different estimators often select the same intervention.
             # The first move is the only substitution. Continue with 096.
             lines = {}
             for mode, pick in picks.items():
-                policy = partial(plan.decide, agent.actor, models, mode=mode)
+                policy = partial(engine.decide, agent.actor, models, mode=mode)
                 result = policy(v, plan.EMPTY)
                 ref, m, state, q = result
                 if (
@@ -116,6 +128,12 @@ def run(
     graph=None,
     response=None,
 ):
+    if not modes or not (
+        set(modes) <= set(plan.MODES) or set(modes) <= set(commander.MODES)
+    ):
+        raise ValueError("choose modes from one family")
+    if modes[0] in commander.MODES and (response is not None or graph is not None):
+        raise ValueError("commander models do not use response weights")
     if "graph" in modes and (graph is None or response is None):
         raise ValueError("missing response or graph weights")
     if len(modes) != len(set(modes)):
@@ -160,7 +178,12 @@ if __name__ == "__main__":
     p.add_argument("main", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--workers", type=int, default=3)
-    p.add_argument("--modes", nargs="+", choices=plan.MODES, default=plan.MODES[:3])
+    p.add_argument(
+        "--modes",
+        nargs="+",
+        choices=plan.MODES + commander.MODES,
+        default=plan.MODES[:3],
+    )
     p.add_argument("--graph", type=Path)
     p.add_argument("--response", type=Path)
     p.add_argument("--check", action="store_true")
