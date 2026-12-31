@@ -9,6 +9,7 @@ pub mod coverage;
 pub mod flank;
 pub mod joint;
 pub mod rail;
+pub mod reserve;
 
 impl Position {
     // A move legal even for the highest possible rank is legal for all

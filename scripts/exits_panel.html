@@ -1,0 +1,65 @@
+<label for="decision">查看关键手</label>
+<select id="decision"></select>
+<div id="why" aria-live="polite"></div>
+<details>
+  <summary>试一手 · D1 的连长去哪？</summary>
+  <p>固定练习取自 138b 第 21 局第 81 手。对手刚刚吃了 L4 的棋。C4 可能是工兵。试着守住接下来三个对手回合，尽量多留一条退路。</p>
+  <svg id="diagram" viewBox="0 0 392 663" role="img" aria-label="我方连长在 D1，军旗在 L2"></svg>
+  <div id="choices"></div>
+  <div aria-live="polite" id="outcome">选一个落点查看对方应手和后续防法。</div>
+</details>
+<style>
+  section {min-width:0}
+  #versions button {min-width:0;padding-inline:2px}
+  @media(max-width:420px){#versions small {font-size:11px;word-spacing:-0.2em}}
+  details {margin-top:12px;padding:10px 13px;border:1px solid #bac7bc;border-radius:12px;background:#edf1e7}
+  summary {cursor:pointer;font-weight:650}
+  #why {font-size:14px;color:#805022}
+  #diagram {display:block;background:#173f39;max-height:410px;border-radius:12px;margin:auto}
+  #choices {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:12px 0}
+  #outcome {min-height:4em;font-size:15px}
+</style>
+<!--logic-->
+function updateChoices(g) {
+  const sel = $("decision");
+  sel.disabled = !g.decisions.length;
+  sel.replaceChildren(new Option(sel.disabled ? "沿用原定走法" : "选择手数", ""),
+    ...g.decisions.map(([t, title]) => new Option(title, t)));
+  const decision = g.decisions.find(d => d[0] === at);
+  sel.value = decision ? String(at) : "";
+  $("why").textContent = decision ? decision[2] : "";
+}
+$("decision").onchange = (e) => {
+  if (e.target.value !== "") update(+e.target.value);
+};
+const lesson = LESSON_DATA;
+function answer(j) {
+  let svg = base.replace('id="tip"', 'id="lessonTip"');
+  lesson.board.forEach((p,i) => {
+    if (!p) return;
+    svg += rect(i,52,33,6,p>0 ? "#f4cc85" : "#85c5bf","none");
+    svg += text(x(i),y(i),names[Math.abs(p)],"#15392e",18,700);
+  });
+  if (j != null) {
+    svg += rect(j,57,38,7,"none","#ff946a",3);
+    const counts = lesson.options[j];
+    let note = "无法保证守住两轮。";
+    if (counts) {
+      const [total, gaps, single, short] = counts;
+      note = "对手有 " + total + " 种可见应法。" + (gaps ?
+        "其中 " + gaps + " 种无法保证守到第三轮。" :
+        "全能守三轮。其中 " + single + " 种只有一条能守到底的应手，" + short + " 种在第二轮就只剩一条路。");
+    }
+    $("outcome").textContent = cell(j) + " · " + note;
+  }
+  for (const b of $("choices").children) b.setAttribute("aria-pressed", +b.value === j);
+  $("diagram").innerHTML = svg;
+}
+for (const j of Object.keys(lesson.options)) {
+  const button = document.createElement("button");
+  button.textContent = cell(+j);
+  button.value = j;
+  button.onclick = () => answer(+j);
+  $("choices").append(button);
+}
+answer(null);
