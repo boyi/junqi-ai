@@ -4,17 +4,12 @@ from typing import NamedTuple
 
 import torch
 
-from junqi.agents.inference import neural_prior
 from junqi.envs.game import reconstruct, rotate
 from junqi.models import exposure
-from junqi.search import bomb_plan, counter, recall, sortie
-from junqi.search.attack import prove
-from junqi.search.endgame import terminal_moves
+from junqi.search import bomb_plan, counter, sortie
 from junqi.search.evidence import Evidence
 from junqi.search.paired_reply import check
 from junqi.search.rescue import Defence
-from junqi.search.safety import choices
-from junqi.search.sequence import covered
 
 
 class State(NamedTuple):
@@ -42,30 +37,18 @@ def protect(actor, nets, v, old, previous):
     if old not in v.actions or not sortie.candidate(v, old):
         return
     d = Defence(v)
-    g = d.guard
-    if not set(previous).intersection(threats(v, old, g.known)):
-        return
-    if g.danger or g.forced or terminal_moves(v, g)[0] or prove(v, g.known)[1]:
-        return
-    safe = choices(v, guard=g) - g.waste - g.hangs - g.losses
-    if old not in safe:
+    if not set(previous).intersection(threats(v, old, d.guard.known)):
         return
     x = exposure.encode(actor, v, old)
+    if x is None:
+        return
     risk, net = exposure.predict(nets, torch.tensor([x]))
     if risk.item() < sortie.MIN_RISK or net.item() > sortie.MAX_RETURN:
         return
-    # Preserve every existing three-reply proof. If none exists anywhere,
-    # require a two-reply proof and reject a certified loss at depth three.
-    holds = d.check(v.actions, 3, True)
-    if not holds:
-        holds = d.check(v.actions, 2, True) - d.check(v.actions, 3, False)
-    prior = neural_prior(actor, v)
-    for m in sorted(safe & holds, key=lambda m: (-prior[v.actions.index(m)], m)):
-        if m == old or v.board[m[1]] or recall.invader(v, m) is not None:
-            continue
-        if covered(v, old, m, g.known):
-            score = sortie.Evaluation(x[0], risk.item(), net.item())
-            return sortie.Change(m, "protect", score)
+    moves = sortie.options(actor, v, old, d, follow=True)
+    if moves:
+        score = sortie.Evaluation(x[0], risk.item(), net.item())
+        return sortie.Change(moves[0], "protect", score)
 
 
 def decide(actor, nets, v, state=EMPTY):

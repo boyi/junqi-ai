@@ -48,13 +48,19 @@ def candidate(v, m):
     )
 
 
-def options(actor, v, old, d):
+def options(actor, v, old, d, *, follow=False):
     g = d.guard
     if g.danger or g.forced or terminal_moves(v, g)[0] or prove(v, g.known)[1]:
         return []
     safe = choices(v, guard=g) - g.waste - g.hangs - g.losses
     if old not in safe:
         return []
+    if follow:
+        # Preserve any existing three-reply proof. Only fall back if none exists.
+        holds = d.check(v.actions, 3, True)
+        if not holds:
+            holds = d.check(v.actions, 2, True) - d.check(v.actions, 3, False)
+        safe &= holds
     prior = neural_prior(actor, v)
     found = {}
     # At most one safe relocation and one move leaving the officer in place.
@@ -64,6 +70,8 @@ def options(actor, v, old, d):
             continue
         if recall.invader(v, m) is not None or not covered(v, old, m, g.known):
             continue
+        if follow:
+            return [m]
         if d.check([m], 3, True):
             found[same] = m
     return list(found.values())
