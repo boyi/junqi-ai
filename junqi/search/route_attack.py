@@ -9,6 +9,7 @@ from junqi.search.paired_reply import check
 from junqi.search.sampling import opening, supported
 
 BUDGETS = ((2, 4500), (3, 6000), (4, 10000), (5, 30000))
+MOBILE = sum(1 << rank for rank in range(1, 11))
 Step = tuple[int, int, int]
 Path = tuple[Step, ...]
 
@@ -63,6 +64,9 @@ def start(v, old, *, precise=True, usage=None):
     if not any(j < 15 for _, j in v.actions):
         return None
     ranks = masks(v)
+    # With only mines and a flag left, the original move already wins.
+    if not any(bits & MOBILE for bits in ranks):
+        return None
     flags = [i for i in (1, 3) if ranks[i] & (1 << 12)]
     if len(flags) == 1:
         if old[1] == flags[0]:
