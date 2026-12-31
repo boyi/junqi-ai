@@ -1,0 +1,70 @@
+@media (min-width:741px) {
+  main {align-items:start}
+  aside {position:sticky;top:3vh;margin-top:2vh}
+}
+section {min-width:0}
+header {margin-bottom:13px;padding-bottom:14px}
+#versions {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#versions button {min-width:0;padding:6px}
+#exercise {margin:8px 0 12px;padding:10px 12px;border-radius:12px;background:#e2ece5}
+#try {width:100%;font-size:14px;min-height:40px;padding:6px}
+#try[aria-pressed=true] {background:#19604e;color:white}
+#challenge label {display:block;margin-top:10px;color:#204d44;font-size:14px}
+#challenge p {margin:6px 0 0;font-size:14px;color:#324a40}
+#challenge select {font-size:15px;padding:6px;margin-top:4px;background:#fffdf6}
+<!-- split -->
+      <div id="exercise">
+        <button id="try" aria-controls="challenge">试着自救</button>
+        <div id="challenge" hidden>
+          <label>假设对方军衔<select id="threat"></select></label>
+          <label id="response">选择我方应手<select id="answer"></select></label>
+          <p id="hint"></p>
+        </div>
+      </div>
+<!-- split -->
+    function chooseThreat(n, defense) {
+      const pack=games[study], opt=pack.examples[n], lines=opt.lines;
+      const selected=lines[defense], root=pack.at;
+      pack.games[4]={score:0,moves:pack.games[0].moves.slice(0,root).concat(selected)};
+      prepare({own:pack.own,games:[pack.games[4]]});
+      $("threat").selectedIndex=n;
+      const answer=$("answer");
+      answer.replaceChildren();
+      const canMove=selected.length===4;
+      $("response").hidden=!canMove;
+      $("response").style.display=canMove?"block":"none";
+      if (canMove) {
+        lines.forEach((x,i)=>answer.add(new Option(cell(x[2][1])+" → "+cell(x[2][2]),i)));
+        answer.selectedIndex=defense;
+      }
+      const end=selected.at(-1)[3]===4?"军旗被夺":"我方无棋可走";
+      $("hint").textContent=canMove?
+        "假想对局。试选 "+lines.length+" 种应手中的一种，逐步查看对方如何取胜。":
+        "原着后对手一步就能获胜，"+end+"。";
+    }
+    function init() {
+      const {games:lines,at:n}=games[study];
+      const baseline=lines[0].moves[n];
+      const next=lines[3].moves[n];
+      version=baseline[1]!==next[1]||baseline[2]!==next[2]?3:2;
+      prepare(games[study]);
+      const list=$("threat");
+      list.replaceChildren();
+      games[study].examples.forEach(({label},i)=>list.add(new Option(label,i)));
+      chooseThreat(0,0);
+    }
+    $("sustain").onclick=()=>{version=3;update(games[study].at)};
+    $("try").onclick=()=>{
+      version=version===4?0:4;
+      const n=games[study].at;
+      update(version===4?n+2:n);
+    };
+    $("threat").onchange=()=>{
+      chooseThreat($("threat").selectedIndex,0);
+      update(games[study].at+2);
+    };
+    $("answer").onchange=()=>{
+      chooseThreat($("threat").selectedIndex,$("answer").selectedIndex);
+      update(games[study].at+3);
+    };
+    init();
