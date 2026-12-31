@@ -60,12 +60,8 @@ def compare(base, player, b, first, line, score, at):
     return len(line), len(events), score, after
 
 
-def screen(job, baseline, counts, *, contact=None):
-    """The initial filter is a superset of the policy trigger.
-
-    Stop at the first committed winning plan. ProbePlayer never overrides
-    these plans, including on the final move of a continuation.
-    """
+def prefixes(job, baseline):
+    """Yield controls with the cutoff before any 113/114 commitment."""
     n, row = job[0]
     if baseline["n"] != n or baseline["key"] != row["key"]:
         raise ValueError("unpaired layout")
@@ -86,8 +82,20 @@ def screen(job, baseline, counts, *, contact=None):
             stop = t
             line = line[:t] + g["line"]["events"]
             score = g["line"]["score"]
+        yield (n + 1, 2 * p + f), (b, f ^ p, line, score, stop)
+    if active:
+        raise ValueError("unknown 114 seat")
+
+
+def screen(job, baseline, counts, *, contact=None):
+    """The initial filter is a superset of the policy trigger.
+
+    Stop at the first committed winning plan. ProbePlayer never overrides
+    these plans, including on the final move of a continuation.
+    """
+    for label, (b, first, line, score, stop) in prefixes(job, baseline):
         counts["games"] += 1
-        mem = Memory(private_setup(b, 0), 0, f ^ p)
+        mem = Memory(private_setup(b, 0), 0, first)
         for k, event in enumerate(line[:stop]):
             turn, i, j = event[:3]
             if (
@@ -97,7 +105,7 @@ def screen(job, baseline, counts, *, contact=None):
                 and contact(mem.decision(), (i, j))
             ):
                 counts["contacts"] += 1
-                yield (n + 1, 2 * p + f), (b, f ^ p, line, score, k)
+                yield label, (b, first, line, score, k)
                 break
             if not turn and mem.board[i] == 9 and j < 10 and not mem.board[j]:
                 v = mem.decision()
@@ -108,11 +116,9 @@ def screen(job, baseline, counts, *, contact=None):
                     counts["probes"] += 1
                     if start(v, (i, j)):
                         counts["candidates"] += 1
-                        yield (n + 1, 2 * p + f), (b, f ^ p, line, score, k)
+                        yield label, (b, first, line, score, k)
                         break
             mem.push(event)
-    if active:
-        raise ValueError("unknown 114 seat")
 
 
 def run(paths, tempo, parent, balanced, quiet, finish, attack):
