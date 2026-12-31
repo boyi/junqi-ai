@@ -16,7 +16,8 @@ from scripts.breakthrough_trial import controls
 from scripts.check_draws import choose
 
 
-def play(player, board, first, seat):
+def play(player, board, first, seat, *, prefix=()):
+    """Replay an optional public prefix, then start with no pending plan."""
     initial = [-r for r in reversed(board)] if seat else board
     game = Game(initial, first ^ seat)
     own = private_setup(initial, seat)
@@ -25,7 +26,9 @@ def play(player, board, first, seat):
     events = []
     line = []
     while not game.is_terminal():
-        if game.current_player() == seat:
+        if len(line) < len(prefix):
+            move = rotate(tuple(prefix[len(line)][1:3]), seat)
+        elif game.current_player() == seat:
             move, pending = player.step(own, seat, first ^ seat, events, pending)
         else:
             v = reconstruct(opp, 1 - seat, first ^ seat, events)
@@ -36,6 +39,10 @@ def play(player, board, first, seat):
         if seat:
             x, y = [59 - u if u >= 0 else -1 for u in (y, x)]
         line.append([p ^ seat, *rotate((i, j), seat), o, x, y])
+        if len(line) <= len(prefix) and line[-1] != list(prefix[len(line) - 1]):
+            raise ValueError("incompatible public history")
+    if len(line) < len(prefix):
+        raise ValueError("prefix continues after termination")
     return line, (game.get_rewards()[seat] + 1) / 2
 
 
@@ -53,7 +60,7 @@ def compare(base, player, b, first, line, score, at):
     return len(line), len(events), score, after
 
 
-def screen(job, baseline, counts):
+def screen(job, baseline, counts, *, contact=None):
     """The initial filter is a superset of the policy trigger.
 
     Stop at the first committed winning plan. ProbePlayer never overrides
@@ -83,6 +90,15 @@ def screen(job, baseline, counts):
         mem = Memory(private_setup(b, 0), 0, f ^ p)
         for k, event in enumerate(line[:stop]):
             turn, i, j = event[:3]
+            if (
+                contact is not None
+                and not turn
+                and (mem.board[j] == -13 or -12 in mem.board)
+                and contact(mem.decision(), (i, j))
+            ):
+                counts["contacts"] += 1
+                yield (n + 1, 2 * p + f), (b, f ^ p, line, score, k)
+                break
             if not turn and mem.board[i] == 9 and j < 10 and not mem.board[j]:
                 v = mem.decision()
                 if any(
