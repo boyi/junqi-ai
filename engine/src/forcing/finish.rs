@@ -5,7 +5,7 @@ use super::{Action, Board, Position, FLAG};
 use crate::board::{reachable, BASES};
 use std::sync::LazyLock;
 
-static DISTANCE: LazyLock<[[[u8; 60]; 2]; 2]> = LazyLock::new(|| {
+pub(super) static DISTANCE: LazyLock<[[[u8; 60]; 2]; 2]> = LazyLock::new(|| {
     [1, 3].map(|flag| {
         [2, 1].map(|rank| {
             let mut d = [u8::MAX; 60];
