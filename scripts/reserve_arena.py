@@ -39,11 +39,18 @@ def resolve_ties(actor, views, logits):
 
 
 @torch.no_grad()
-def play(group, seat, modes=MODES, *, gates=True, prefix=(), intervene=None):
+def play(
+    group, seat, modes=MODES, *, gates=True, prefix=(), intervene=None, initiative=None
+):
     """In stress tests replay only the opponent moves. Verify our entire prefix."""
+    if initiative is not None and (prefix or initiative not in (0, 1)):
+        raise ValueError("need a single opening initiative without a prefix")
+    order = (
+        (prefix[0][0],) if prefix else ((0, 1) if initiative is None else (initiative,))
+    )
     tables = []
     for _, _, b in group:
-        for first in (prefix[0][0],) if prefix else (0, 1):
+        for first in order:
             for _ in modes:
                 board = [-r for r in b[::-1]] if seat else b.copy()
                 roles = ("061", "candidate") if seat else ("candidate", "061")

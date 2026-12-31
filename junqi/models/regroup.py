@@ -38,6 +38,14 @@ def offer(v, old, prior):
         raise ValueError("bad prior")
     if not repeat(v, old):
         return None
+    return other(v, prior)
+
+
+def other(v, prior):
+    """Highest-prior allowed non-bomb move at either decision."""
+    check(v)
+    if len(prior) != len(v.actions):
+        raise ValueError("bad prior")
     guard = Guard(v, Evidence(v.history))
     if guard.forced or guard.danger or guard.probes:
         return None
@@ -54,11 +62,11 @@ def offer(v, old, prior):
     return None
 
 
-def features(v, prior, old, alt, guard):
+def features(v, prior, old, alt, guard, *, bomb_event=-2):
     """Every row describes a move under the same pre-decision evidence."""
     check(v)
     b = v.board
-    start, bomb = v.history[-2][1:3]
+    start, bomb = v.history[bomb_event][1:3]
     u, w, out = v.history[-1][1:4]
     home = b.index(12)
     targets = [z for z in (1, 3) if 12 in guard.known.get(z, ())]
