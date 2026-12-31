@@ -38,6 +38,11 @@ def proposal(base, net, v, old, direct):
         11 not in guard.known[old[1]] or choose(v, p, base.nets, direct)[0] != k
     ):
         return None
+    return safe_replacement(v, old, new, defence)
+
+
+def safe_replacement(v, old, new, defence):
+    guard = defence.guard
     if (
         guard.probes
         or guard.danger
