@@ -1,0 +1,21 @@
+{
+  "p4": [
+    ["screen", "ring", 1],
+    ["reserve", "ring", 9],
+    ["shuffle", "ring", 1],
+    ["withdraw", "ring", 9],
+    ["withdraw", "loose", 2],
+    ["wing", "ring", 1],
+    ["wing", "loose", 1],
+    ["wing", "edge", 2],
+    ["screen_one", "ring", 10],
+    ["screen_one", "loose", 10],
+    ["post", "ring", 18],
+    ["post", "edge", 1],
+    ["balanced", "ring", 27],
+    ["balanced", "loose", 1],
+    ["balanced", "edge", 1],
+    ["trap", "ring", 5],
+    ["trap", "edge", 1]
+  ]
+}
