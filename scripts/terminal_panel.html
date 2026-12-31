@@ -1,0 +1,96 @@
+@media (min-width: 741px) {
+      main { align-items: start }
+      aside { position: sticky; top: 6vh; margin-top: 3vh }
+    }
+    section { min-width: 0 }
+    header { margin-bottom: 12px; padding-bottom: 10px }
+    #methods { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:5px }
+    #methods button { padding:8px 0; font-size:14px }
+    #methods[hidden] { display:none }
+    #decision { font-weight:650; font-size:14px; color:#285b4f; margin:8px 0 }
+    #worlds { background:#e6ebdf; padding:9px; border-radius:12px; margin:10px 0 }
+    #matrix { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:5px }
+    #matrix button { font:650 14px/1.3 system-ui; padding:6px 0; color:#37534c; border:1px solid transparent; background:#f7f8ef }
+    #matrix button[data-move="1"] {background:#b2ddd1;color:#0a483b}
+    #matrix button[data-move="-1"] {background:#f5cfb7;color:#7a2e11}
+    #matrix button[aria-pressed="true"] {outline:2px solid #142f29; outline-offset:1px}
+    #caption { font-size:14px; font-weight:600; margin:0 0 7px }
+    #key { font-size:13px; color:#37534c; margin-top:7px }
+    #versions button {padding-inline:2px}
+    @media(max-width:390px) {
+      #methods button {font-size:12px}
+      #worlds {padding:7px}
+      #matrix button {font-size:12px;padding:8px 0}
+      #caption,#key {font-size:12px}
+    }
+<!-- split -->
+      <div id="methods" role="group" aria-label="选择续弈方式">
+        <button>对照局</button><button>快速</button>
+        <button>先搜索</button><button>全程搜索</button>
+      </div>
+      <div id="decision" aria-live="polite"></div>
+      <div id="worlds" hidden>
+        <div id="caption"></div>
+        <div id="matrix" role="group" aria-label="选择一套假想敌阵"></div>
+        <div id="key">每行一批。绿 ＋ 换着多得分，橙 − 少得分，＝ 同分。</div>
+      </div>
+<!-- split -->
+    let method = 0, army = 0;
+    const methods = Array.from($("methods").children);
+    methods.forEach((button, k) => button.onclick = () => selectLine(k, army));
+    const tiles = Array.from({length:16}, (_,k) => {
+      const button = document.createElement("button");
+      button.onclick = () => selectLine(method, k);
+      $("matrix").append(button);
+      return button;
+    });
+    function hydrate(pack, which, index) {
+      // Decode just the current pair. Never copy a recorded move beyond the fork.
+      if (!which) {
+        pack.games = pack.actual.map(line => ({...line}));
+      } else {
+        const w = pack.samples[index];
+        const h = pack.actual[0].moves.slice(0,pack.at);
+        const k = 2*(which-1);
+        pack.games = [k,k+1].map(j => ({moves:h.concat(w.paths[j]),score:w.scores[j]}));
+      }
+      prepare(pack);
+    }
+    function selectLine(which,index) {
+      const pack = games[study];
+      method = which;
+      army = index;
+      hydrate(pack, method, army);
+      methods.forEach((button,k) => {
+        button.disabled = (k===3 && !pack.full) || (k!==0 && !pack.samples.length);
+        button.setAttribute("aria-pressed",k===method);
+      });
+      $("worlds").hidden = !method;
+      const tag = method ? "假想敌阵 " + (army+1) : "对照局 · " + pack.model;
+      $("methods").hidden = !!pack.proof;
+      $("decision").textContent = tag + (pack.proof
+        ? "　已知旗位，换着可确保取胜"
+        : "　终局推演建议" + (pack.pick ? "换着" : "保留原着"));
+      if (method) {
+        const j = 2*(method-1);
+        const sums = [0,0];
+        tiles.forEach((button,k) => {
+          const s = pack.samples[k].scores;
+          const diff = s[j+1]-s[j];
+          sums[0]+=s[j]; sums[1]+=s[j+1];
+          button.dataset.move = Math.sign(diff);
+          button.setAttribute("aria-pressed",k===army);
+          button.setAttribute("aria-label","第 "+(k+1)+" 套，原着 "+s[j]+" 分，换着 "+s[j+1]+" 分");
+          button.textContent = (k+1) + (diff>0 ? "+" : diff<0 ? "−" : "=");
+        });
+        $("caption").textContent = "16 套合计　原着 "+sums[0]+" 分　换着 "+sums[1]+" 分";
+      }
+      update(pack.at);
+    }
+    function selectGame(i) {
+      delete games[study].games;
+      study = i;
+      version = 0;
+      selectLine(0,0);
+    }
+    $("example").onchange = e => selectGame(e.target.selectedIndex);
