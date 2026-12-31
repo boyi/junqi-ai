@@ -16,9 +16,11 @@ FILES = (*challenge114.FILES, CHOICE)
 
 
 def load(root=ROOT):
-    manifest, digest, blobs = challenge114.verified(
-        root, TAG, FILES, "challenge119.json"
-    )
+    return load_choice(root, TAG, "challenge119.json")
+
+
+def load_choice(root, tag, manifest_name):
+    manifest, digest, blobs = challenge114.verified(root, tag, FILES, manifest_name)
     with TemporaryDirectory() as folder:
         args = []
         for name in challenge114.FILES:
@@ -27,7 +29,7 @@ def load(root=ROOT):
             args.append(path)
         player = ChoicePlayer(*args, choice=BytesIO(blobs[CHOICE]))
     if player.nets[2] or player.retry:
-        raise ValueError("unexpected 119 policy")
+        raise ValueError(f"unexpected {tag} policy")
     human.engine_version()
     return manifest, PlannedTrial(player, digest)
 
@@ -38,7 +40,7 @@ def reverse(event):
     return (side ^ 1, 59 - i, 59 - j, result, *flags)
 
 
-def verifier(player):
+def verifier(player, tag=TAG):
     """Abort on any disagreement. Rotations are checks, never extra wins."""
 
     def check(record):
@@ -59,7 +61,9 @@ def verifier(player):
                         pending[swap],
                     )
                     if rotate(action, swap) != tuple(event[1:3]):
-                        raise ValueError("119 decision did not reproduce in both seats")
+                        raise ValueError(
+                            f"{tag} decision did not reproduce in both seats"
+                        )
                 count += 1
             history[0].append(tuple(event))
             history[1].append(reverse(event))
@@ -68,15 +72,15 @@ def verifier(player):
     return check
 
 
-def report(trial):
+def report(trial, tag=TAG):
     from scripts.duel_report import summarize
 
     return summarize(
         human.directory(),
-        TAG,
+        tag,
         trial.digest,
         human.engine_version(),
-        verify=verifier(trial.player),
+        verify=verifier(trial.player, tag),
     )
 
 
