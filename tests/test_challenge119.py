@@ -10,6 +10,7 @@ from junqi._engine import Game
 
 from deploy.duel_link import linked119
 from junqi import challenge119 as duel
+from junqi import challenge140
 from junqi.envs.game import Memory, private_setup, rotate
 from junqi.models.choice_belief import distribution
 from junqi.search.evidence import Evidence
@@ -130,18 +131,21 @@ def test_masked_engineer_decision_on_two_different_hidden_targets(
 
 
 @LOCAL
+@pytest.mark.parametrize("version", [duel, challenge140])
 def test_verified_summary_filters_guests_and_tracks_incomplete_legs(
-    trial, tmp_path, monkeypatch
+    version, tmp_path, monkeypatch
 ):
+    torch.set_num_threads(1)
+    trial = version.load()
     monkeypatch.setenv("JUNQI_STUDY", str(tmp_path))
     monkeypatch.setattr("junqi.web.service.SystemRandom", lambda: Random(215))
-    service = Service(trials={duel.TAG: trial})
+    service = Service(trials={version.TAG: trial})
     service.catalog()
     rng = Random(115)
     count = 0
     for side, uid in [(0, None), (0, "a"), (1, "a"), (0, "b")]:
         tok = service.handle(
-            {"op": "new", "model": duel.TAG, "side": side, "first": 0}
+            {"op": "new", "model": version.TAG, "side": side, "first": 0}
         )["token"]
         kw = {"volunteer": True, "participant": uid * 32} if uid else {}
         state = service.handle(dict(op="begin", token=tok, **kw))
@@ -163,7 +167,7 @@ def test_verified_summary_filters_guests_and_tracks_incomplete_legs(
             assert not list(tmp_path.iterdir())
         else:
             count += sum(e[0] != side for e in state["events"])
-    stats = duel.report(trial[1])
+    stats = version.report(trial[1])
     assert stats["completed"] == stats["audit"]["verified_games"] == 2
     assert stats["audit"]["verified_ai_moves"] == count
     assert stats["matched_browsers"] == stats["unfinished"] == 1

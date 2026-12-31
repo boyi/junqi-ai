@@ -396,6 +396,7 @@
     #duelScore { display: flex; align-items: center; gap: 9px; font-weight: 600; }
     #duelScore b { font-size: 22px; font-variant-numeric: tabular-nums; }
     #duelSeat { margin-top: 5px !important; color: #335344; }
+    #examples140 { color: inherit; font-size: 13px; text-underline-offset: 3px; }
     #duelNote, #duelEntry { padding: 12px 16px; font-size: 14px; }
     #duelEntry p { color: #46554b; font-size: 13px; line-height: 1.6; }
     #duelStart { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin-top: 12px; }
@@ -437,6 +438,7 @@
         <div class="duelHead">
           <div class="row">
             <strong id="duelRound"></strong>
+            <a id="examples140" href="./140.html" hidden target="_blank" rel="noopener">AI 复盘 ↗</a>
             <div id="duelScore">你 <b id="points">0 比 0</b> <span id="duelOpponent">061</span></div>
           </div>
           <p id="duelSeat"></p>
@@ -727,10 +729,11 @@
     let challenge = null;
     const is114 = location.pathname.endsWith("/duel-114.html");
     const is119 = location.pathname.endsWith("/duel-119.html");
-    const duelVersion = is119 ? "119" : is114 ? "114" : "061";
-    const endpoint = is119 ? "./119/api" : is114 ? "./114/api" : "./api";
+    const is140 = location.pathname.endsWith("/duel-140.html");
+    const duelVersion = is140 ? "140" : is119 ? "119" : is114 ? "114" : "061";
+    const endpoint = is140 ? "./140/api" : is119 ? "./119/api" : is114 ? "./114/api" : "./api";
     const duelModel = "TACTIC-" + duelVersion;
-    const duel = is119 || is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
+    const duel = is140 || is119 || is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
     let gameOne = null;
     let optedIn = false;
     const pointsFor = (s) => s.result[0] === 2 ? 0.5 : Number(s.result[0] === s.side);
@@ -778,6 +781,7 @@
       $("duelOpponent").textContent = duelVersion;
       if (location.protocol === "http:") $("disclosure").textContent += "当前连接未加密。";
       $("duelHome").hidden = false;
+      $("examples140").hidden = !is140;
       $("duelPanel").append($("play"));
       window.addEventListener("resize", placeDuel);
     }
@@ -1148,7 +1152,7 @@
       optedIn = false;
       if (!participate) return request("begin");
       // Create a browser code only after explicit consent. Never reuse a match token.
-      const key = is114 || is119 ? "junqi-volunteer-" + duelVersion : "junqi-volunteer";
+      const key = is114 || is119 || is140 ? "junqi-volunteer-" + duelVersion : "junqi-volunteer";
       try {
         let participant = window.localStorage.getItem(key);
         if (!/^[a-f0-9]{32}$/.test(participant)) {

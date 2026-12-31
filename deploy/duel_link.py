@@ -107,6 +107,59 @@ def linked119(home, duel):
     return home.replace(style, css + style).replace(board, invite + board)
 
 
+def linked140(home, duel):
+    """Share the old setup-only invitation area without moving the board."""
+    required = (
+        'id="join"',
+        'id="guest"',
+        "/duel-140.html",
+        "./140/api",
+        'href="./140.html"',
+    )
+    if not all(x in duel for x in required):
+        raise ValueError("expected the voluntary 140 challenge")
+    existing = """      <a id="offer119" href="./duel-119.html" target="_blank" rel="noopener">
+        <strong>挑战 AI 119</strong><span>两局换边 · 可只试玩 ↗</span>
+      </a>"""
+    style = "  </style>"
+    if (
+        home.count(existing) != 1
+        or home.count(style) != 1
+        or 'id="offer140"' in home
+        or 'href="./duel-140.html"' in home
+        or "#offer119 {" not in home
+        or 'id="begin"' not in home
+    ):
+        raise ValueError("unexpected or already linked home")
+    css = """    #duelChoices { display:flex; gap:8px; margin-bottom:10px; }
+    #duelChoices a { min-height:42px; display:flex; align-items:center;
+      border-radius:9px; text-decoration:none; font-size:15px; }
+    #offer140 { flex:1; justify-content:space-between; padding:0 12px;
+      background:#205544; color:#fff6e4; }
+    #offer140 span { color:#f4dfb1; font-size:13px; }
+    #duelChoices #offer119 { margin:0; padding:0 10px; color:#205544;
+      background:#f0eadc; border:1px solid #b9b6a5; font-size:14px; }
+    #offer140:is(:hover,:focus-visible) { background:#326751; }
+    #duelChoices #offer119:is(:hover,:focus-visible) { background:#e3dcc9; }
+    body:has(#begin[hidden], #review.active, #challenge:not([hidden])) #duelChoices {
+      display:none;
+    }
+    @media(max-width:360px) {
+      #duelChoices { gap:5px; }
+      #duelChoices #offer119 { padding:0 6px; font-size:13px; }
+      #duelChoices #offer140 { padding:0 8px; font-size:14px; }
+      #offer140 span { font-size:12px; }
+    }
+"""
+    links = """      <div id="duelChoices">
+        <a id="offer140" href="./duel-140.html" target="_blank" rel="noopener">
+          <strong>挑战 AI 140</strong><span>两局换边 · 可试玩 ↗</span>
+        </a>
+        <a id="offer119" href="./duel-119.html" target="_blank" rel="noopener">AI 119 ↗</a>
+      </div>"""
+    return home.replace(style, css + style).replace(existing, links)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("directory", type=Path)
@@ -114,11 +167,14 @@ if __name__ == "__main__":
     group = p.add_mutually_exclusive_group()
     group.add_argument("--add-114", action="store_true")
     group.add_argument("--add-119", action="store_true")
+    group.add_argument("--add-140", action="store_true")
     args = p.parse_args()
     transform = linked114 if args.add_114 else linked
     page = "duel-114.html" if args.add_114 else "duel.html"
     if args.add_119:
         transform, page = linked119, "duel-119.html"
+    if args.add_140:
+        transform, page = linked140, "duel-140.html"
     result = transform(
         *((args.directory / f).read_text(encoding="utf8") for f in ("index.html", page))
     )
