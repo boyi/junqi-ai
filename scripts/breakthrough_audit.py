@@ -31,7 +31,8 @@ def cases(path):
         )
 
 
-def armies(v):
+def formations(v):
+    """One opening per distinct live assignment compatible with the prefix."""
     ev = Evidence(v.history)
     known = supported(ev)
     cells = sorted(k for k, r in known.items() if len(r) > 1)
@@ -49,7 +50,12 @@ def armies(v):
         sim = Simulation(initial, v.history)
         if sim.game.is_terminal() or sim.decision() != v:
             raise ValueError("failed to replay a compatible army")
-        yield tuple(sim.game.get_global_state()[0])
+        yield initial, tuple(sim.game.get_global_state()[0])
+
+
+def armies(v):
+    for _, live in formations(v):
+        yield live
 
 
 def audit(v, plan, *, paths=None):
