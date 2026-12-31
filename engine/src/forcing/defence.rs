@@ -5,6 +5,7 @@ use super::{Action, Board, Position, FLAG, FLAG_BIT};
 use crate::generate;
 
 pub mod approach;
+pub mod coverage;
 pub mod flank;
 pub mod joint;
 pub mod rail;
