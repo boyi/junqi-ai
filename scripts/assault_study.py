@@ -73,7 +73,15 @@ def pack(item, first):
     raise ValueError("expected a divergence")
 
 
-def render(packs):
+def render(
+    packs,
+    *,
+    studies=STUDIES,
+    title="大子要不要抢攻？",
+    number=123,
+    labels=("原版", "一次", "三次"),
+    footer="离线机器对局，对手使用不带搜索的 061。原版直接使用网络首选，另两版分别在前 1 次或前 3 次符合条件时比较两种走法。只显示我方视角。",
+):
     template = Path(__file__).resolve().parents[1] / "docs/TACTIC-122.html"
     page = template.read_text()
 
@@ -87,7 +95,7 @@ def render(packs):
         'id="example">',
         "</select>",
         "".join(
-            f"<option>{k:02}　{entry[2]}</option>" for k, entry in enumerate(STUDIES, 1)
+            f"<option>{k:02}　{entry[2]}</option>" for k, entry in enumerate(studies, 1)
         ),
     )
     section(
@@ -95,7 +103,7 @@ def render(packs):
         "const $ =",
         json.dumps(packs, separators=(",", ":")) + ";\n    ",
     )
-    notes = [[f"第 {n} 组 · {name}", text, end] for n, _, name, text, end in STUDIES]
+    notes = [[f"第 {n} 组 · {name}", text, end] for n, _, name, text, end in studies]
     section(
         "const studies = ",
         "let study =",
@@ -104,16 +112,17 @@ def render(packs):
     section(
         "均为",
         "</footer>",
-        "离线机器对局，对手使用不带搜索的 061。原版直接使用网络首选，另两版分别在前 1 次或前 3 次符合条件时比较两种走法。只显示我方视角。",
+        footer,
     )
-    page = page.replace("回防，还是保留反击？", "大子要不要抢攻？").replace(
-        "双人暗棋　 /　 TACTIC 122　 /　 离线实验", "双人暗棋 · TACTIC 123 · 离线复盘"
+    page = page.replace("回防，还是保留反击？", title).replace(
+        "双人暗棋　 /　 TACTIC 122　 /　 离线实验",
+        f"双人暗棋 · TACTIC {number} · 离线复盘",
     )
     marker = "pack.games.push(pack.games[pack.selected]);"
     if page.count(marker) != 1:
         raise ValueError("incompatible board template")
     page = page.replace(marker, "")
-    for tag, name in zip(("119", "121", "122"), ("原版", "一次", "三次"), strict=True):
+    for tag, name in zip(("119", "121", "122"), labels, strict=True):
         page = page.replace(f'">{tag}</button>', f'">{name}</button>').replace(
             f'"{tag}"', f'"{name}"'
         )
