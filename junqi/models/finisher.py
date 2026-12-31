@@ -1,6 +1,8 @@
 """Rank attacking moves from public evidence. A score is never a certificate."""
 
+import json
 from functools import lru_cache
+from pathlib import Path
 
 import torch
 from torch import nn
@@ -99,7 +101,14 @@ def network():
 
 def load(path):
     model = network()
-    model.load_state_dict(torch.load(path, weights_only=True, map_location="cpu"))
+    if Path(path).suffix == ".json":
+        weights = {
+            name: torch.tensor(values, dtype=torch.float32)
+            for name, values in json.loads(Path(path).read_text()).items()
+        }
+    else:
+        weights = torch.load(path, weights_only=True, map_location="cpu")
+    model.load_state_dict(weights)
     return model.eval()
 
 

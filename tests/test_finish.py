@@ -19,7 +19,7 @@ from scripts.finish_examples import extract, label
 from scripts.fit_finisher import objective
 from scripts.recall_trial import verify
 
-MODEL = Path("configs/finish113.pt")
+MODEL = Path("configs/finish113.json")
 
 
 def case(idx):
