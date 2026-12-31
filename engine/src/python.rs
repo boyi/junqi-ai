@@ -73,6 +73,28 @@ fn finish_line(
 }
 
 #[pyfunction]
+fn route_plan(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    depth: usize,
+    preferred: Action,
+    budget: usize,
+    restrict_turns: bool,
+) -> PyResult<(forcing::route::Plan, usize)> {
+    forcing::route::search(
+        board,
+        ranks,
+        quiet,
+        depth,
+        preferred,
+        budget,
+        restrict_turns,
+    )
+    .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn forced_lines(
     board: Board,
     ranks: [u16; 60],
@@ -324,6 +346,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(counterattacks, m)?)?;
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(route_plan, m)?)?;
     m.add_function(wrap_pyfunction!(finish_line, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
     m.add_function(wrap_pyfunction!(flank_cover, m)?)?;

@@ -1,0 +1,67 @@
+@media(min-width:741px) {
+      main {align-items:start}
+      aside {position:sticky;top:5vh;margin-top:2vh}
+    }
+    section {min-width:0}
+    header {margin:0 0 12px; padding-bottom:12px}
+    #practice {padding:12px;border-radius:14px;background:#e2ebe1;margin:12px 0}
+    #practice strong {font-size:14px; color:#244e47}
+    #practice p {margin:5px 0; font-size:13px; color:#35594f}
+    #answers {margin-top:8px; display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    #answers label {font-size:13px;color:#294b41}
+    #answers select {font-size:14px;background:#fffdf5;padding:7px 4px;margin-top:4px}
+    #answers select:focus {outline:2px solid #18665f}
+    #tally {float:right;font-size:13px;color:#396153}
+    #versions button {padding-inline:2px}
+    @media(max-width:380px){#practice {padding:9px} #answers select {font-size:13px}}
+<!-- split -->
+      <div id="practice" hidden>
+        <span id="tally"></span>
+        <strong>假想敌阵 · 你执青方</strong>
+        <p id="hint">改选应手看AI如何回应</p>
+        <div id="answers"></div>
+      </div>
+<!-- split -->
+    function init() {
+      version=1;
+      const pack=games[study];
+      pack.games[2]={moves:[],score:1};
+      choose(pack.paths[0]);
+    }
+
+    function choose(path, step) {
+      const pack=games[study];
+      const n=pack.at;
+      pack.games[2].moves=pack.games[0].moves.slice(0,n).concat(path);
+      prepare(pack);
+      const answers=$("answers");
+      answers.replaceChildren();
+      let pool=pack.paths;
+      $("tally").textContent=pool.length+" 条路线";
+      $("hint").textContent=path.length<2
+        ? "第一步已经结束对局，对手没有应手机会。"
+        : "选择青方走法，再点下一步看金方怎样回应。";
+      for(let k=1;k<path.length;k+=2){
+        const options=new Map();
+        for(const line of pool){
+          const e=line[k];
+          const key=cell(e[1])+" → "+cell(e[2]);
+          if(!options.has(key))options.set(key,[]);
+          options.get(key).push(line);
+        }
+        const selected=cell(path[k][1])+" → "+cell(path[k][2]);
+        const label=document.createElement("label");
+        label.textContent="第 "+(n+k+1)+" 手 · "+options.size+" 种";
+        const select=document.createElement("select");
+        for(const name of options.keys())select.add(new Option(name,name));
+        select.value=selected;
+        select.onchange=()=>{
+          choose(options.get(select.value)[0],k);
+          answers.querySelectorAll("select")[(k-1)/2].focus({preventScroll:true});
+        };
+        label.append(select);
+        answers.append(label);
+        pool=options.get(selected);
+      }
+      if(step!==undefined)update(n+step+1);
+    }
