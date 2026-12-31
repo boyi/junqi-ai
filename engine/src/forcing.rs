@@ -5,6 +5,7 @@
 use super::{fight, generate, Action, Board, BASES, BOMB, FLAG};
 
 pub mod defence;
+pub mod finish;
 
 const FLAG_BIT: u16 = 1 << FLAG;
 const MOBILE: u16 = (2 << BOMB) - 2;
