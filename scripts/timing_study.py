@@ -144,23 +144,30 @@ def item(job, row, extra, model):
     )
 
 
-def page(items):
+def page(
+    items,
+    *,
+    title="回防要等到哪一步？",
+    number=136,
+    labels=LABELS,
+    footer="机器对照。立即回防只改第一次，等待一次只改第二次。两次回防会在新局面再判断。两步模型用预计终局分差选着。保留机会版跳过让师长、军长、司令或炸弹主动碰暗子的防守，遇到其余提议时回防一次。保留进攻版会优先保留有机会下一步夺旗的进攻，只有部分战果才会打通铁路时生效。自救练习只演示假想工兵和选定战果，不能据此判断原阵。",
+):
     html = study.page(
         items,
-        title="回防要等到哪一步？",
-        number=136,
-        labels=LABELS[:4],
-        footer="机器对照。立即回防只改第一次，等待一次只改第二次。两次回防会在新局面再判断。两步模型用预计终局分差选着。保留机会版跳过让师长、军长、司令或炸弹主动碰暗子的防守，遇到其余提议时回防一次。保留进攻版会优先保留有机会下一步夺旗的进攻，只有部分战果才会打通铁路时生效。自救练习只演示假想工兵和选定战果，不能据此判断原阵。",
+        title=title,
+        number=number,
+        labels=labels[:4],
+        footer=footer,
     )
     replacements = [
         (
-            '<button id="sustain">两次回防</button>',
-            '<button id="sustain">两次回防</button><button id="learned">两步模型</button><button id="later">保留机会</button>',
+            f'<button id="sustain">{labels[3]}</button>',
+            f'<button id="sustain">{labels[3]}</button><button id="learned">{labels[4]}</button><button id="later">{labels[5]}</button>',
         ),
         ('"candidate", "sustain"]', '"candidate", "sustain", "learned", "later"]'),
         (
-            json.dumps(LABELS[:4], ensure_ascii=False),
-            json.dumps(LABELS, ensure_ascii=False),
+            json.dumps(labels[:4], ensure_ascii=False),
+            json.dumps(labels, ensure_ascii=False),
         ),
         ("pack.games[4]", "pack.games[6]"),
         ("version===4", "version===6"),
