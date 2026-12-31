@@ -1,0 +1,57 @@
+<label for="decision">跳到本路线的改走处</label>
+<select id="decision"></select>
+<div id="why" aria-live="polite"></div>
+<details>
+  <summary>试一手 · 看不见暗子，能守住几种阵？</summary>
+  <p>独立教学残局。我方军长走 J3 → J4，对手走 I2 → I3。三种假设阵形在棋盘上看起来完全一样。选一个落点，试着让军长在对手下一手之后仍能动，并保住军旗。</p>
+  <svg id="diagram" viewBox="0 0 392 663" role="img" aria-label="教学局面，军长在 J4 行营"></svg>
+  <div id="choices"></div>
+  <div aria-live="polite" id="outcome">点选落点查看结果。</div>
+</details>
+<style>
+  section {min-width:0}
+  details {margin-top:13px;padding:10px 13px;border:1px solid #bbcbbf;border-radius:10px;background:#e8eee0}
+  summary {cursor:pointer;font-weight:650}
+  #why {font-size:14px;color:#805022}
+  #diagram {background:#173f39;max-height:425px;border-radius:12px}
+  #choices {display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 0}
+  #outcome {min-height:3.4em}
+</style>
+<!--logic-->
+function updateChoices(g) {
+  const sel = $("decision");
+  const options = g.decisions.map(([t, title]) => new Option(title, t));
+  sel.disabled = !options.length;
+  sel.replaceChildren(new Option(options.length ? "选择手数" : "沿用原策略", ""), ...options);
+  const decision = g.decisions.find(d => d[0] === at);
+  sel.value = decision ? String(at) : "";
+  $("why").textContent = decision ? decision[2] : "";
+}
+$("decision").onchange = (e) => {
+  if (e.target.value !== "") update(+e.target.value);
+};
+const lesson = LESSON_DATA;
+function answer(j) {
+  let svg = base.replace('id="tip"', 'id="lessonTip"');
+  lesson.board.forEach((piece,i) => {
+    if (piece) {
+      svg += rect(i,52,33,6,piece>0 ? "#f4cc85" : "#85c5bf","none");
+      svg += text(x(i),y(i),names[Math.abs(piece)],"#15392e",18,700);
+    }
+  });
+  if (j != null) {
+    svg += rect(j,57,38,7,"none","#ff946a",3);
+    const result = lesson.answers.map((moves,k) => "甲乙丙"[k] + (moves.includes(j) ? "守住" : "失守"));
+    $("outcome").textContent = result.join(" · ") + "。甲和丙的安全走法没有交集，同一手最多保住两种阵。";
+  }
+  for (const b of $("choices").children) b.setAttribute("aria-pressed", +b.value === j);
+  $("diagram").innerHTML = svg;
+}
+for (const j of [...new Set(lesson.answers.flat())].sort((a,b)=>a-b)) {
+  const button = document.createElement("button");
+  button.textContent = cell(j);
+  button.value = j;
+  button.onclick = () => answer(j);
+  $("choices").append(button);
+}
+answer(null);

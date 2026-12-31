@@ -118,6 +118,16 @@ fn joint_defence(
 }
 
 #[pyfunction]
+fn public_coverage(
+    board: Board,
+    ranks: Vec<[u16; 60]>,
+    quiet: usize,
+    actions: Vec<Action>,
+) -> PyResult<Vec<forcing::defence::coverage::Plan>> {
+    forcing::defence::coverage::plans(board, ranks, quiet, actions).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn third_defence(
     board: Board,
     ranks: [u16; 60],
@@ -355,6 +365,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(approach_losses, m)?)?;
     m.add_function(wrap_pyfunction!(extended_defence, m)?)?;
     m.add_function(wrap_pyfunction!(joint_defence, m)?)?;
+    m.add_function(wrap_pyfunction!(public_coverage, m)?)?;
     m.add_function(wrap_pyfunction!(third_defence, m)?)?;
     m.add_function(wrap_pyfunction!(attack_support, m)?)?;
     m.add_function(wrap_pyfunction!(opportunities, m)?)?;
