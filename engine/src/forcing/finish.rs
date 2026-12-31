@@ -40,8 +40,9 @@ struct Search {
 impl Search {
     fn choices(&self, p: &Position, depth: usize) -> Vec<Action> {
         let mut options = p.moves(0);
-        if let Some(&m) = options.iter().find(|m| m.1 == self.flag) {
-            return vec![m];
+        if options.iter().any(|m| m.1 == self.flag) {
+            options.retain(|m| m.1 == self.flag);
+            return options;
         }
         let d = &DISTANCE[self.flag / 2];
         // Include a direct approach from any row, even a sideways move

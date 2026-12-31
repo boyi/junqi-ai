@@ -173,3 +173,11 @@ def test_refuse_test_armies_during_extraction():
     b = opening(v)
     with pytest.raises(ValueError, match="split"):
         extract(({"initial": b}, "train"))
+
+
+def test_order_with_two_flag_captures():
+    b, r = [0] * 60, [0] * 60
+    b[56], b[1], r[1] = 12, -12, 1 << 12
+    b[0] = b[2] = 3
+    for order in [[(2, 1)], [(2, 1), (0, 1)]]:
+        assert finish_line(b, r, 0, 1, order, 1) == ((2, 1), 1)
