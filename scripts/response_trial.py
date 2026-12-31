@@ -10,6 +10,8 @@ from pathlib import Path
 import torch
 
 from junqi.envs.game import Memory, private_setup, rotate
+from junqi.search.counterplay import MODES as SCREENS
+from junqi.search.counterplay import screen
 from junqi.search.response import MODES, ResponsePlayer, consider, decide, select
 from junqi.training.storage import append, records
 from scripts.after_rows import grouped
@@ -38,7 +40,7 @@ def guarded(v, pair):
     return select(v, *pair)
 
 
-def contest(job, *, protect=False):
+def contest(job, *, protect=False, counterplay=False):
     n, row, out = job
     if out["key"] != row["key"]:
         raise ValueError("wrong layout")
@@ -68,11 +70,20 @@ def contest(job, *, protect=False):
                     verify(v, False, (old, q), policy=policy)
                     # Compare with the referee only after fixing all decisions.
                     modes = [k for k in MODES if q.allow(k)]
-                    if protect:
+                    extra = {}
+                    if protect or counterplay:
                         picked = select(v, old, q)
                         verify(v, (old, q), picked, policy=guarded)
                         if picked == q.move:
                             modes.append("protected")
+                    if counterplay:
+                        routes = screen(v, (old, q))
+                        verify(v, (old, q), routes, policy=screen)
+                        if (routes is not None) != ("protected" in modes):
+                            raise ValueError("inconsistent 106 decision")
+                        if routes is not None:
+                            modes.extend(k for k in SCREENS if routes.allow(k))
+                            extra["routes"] = routes._asdict()
                     g = games.pop((f, p), None)
                     if (
                         not g
@@ -93,6 +104,7 @@ def contest(job, *, protect=False):
                             "t": t,
                             "old": old,
                             "proposal": q._asdict(),
+                            **extra,
                             "modes": modes,
                             "double": [double(ev[t:]), double(g["line"]["events"])],
                             "scores": [pts, g["line"]["score"]],
@@ -105,7 +117,17 @@ def contest(job, *, protect=False):
     return {"layout": n, "key": row["key"], "roots": roots}
 
 
-def run(base, ranking, weights, sources, probes, output, workers, protect=False):
+def run(
+    base,
+    ranking,
+    weights,
+    sources,
+    probes,
+    output,
+    workers,
+    protect=False,
+    counterplay=False,
+):
     archive = chain.from_iterable(records(p) for p in probes)
     jobs = [
         (n, row, out) for (n, row), out in zip(grouped(sources), archive, strict=True)
@@ -113,14 +135,18 @@ def run(base, ranking, weights, sources, probes, output, workers, protect=False)
     if not jobs:
         raise ValueError("no layouts")
     output.touch(exist_ok=False)
-    modes = (*MODES, "protected") if protect else MODES
+    modes = (*MODES, "protected") if protect or counterplay else MODES
+    if counterplay:
+        modes += SCREENS
     points = {k: [] for k in ("061", *modes)}
     total = {k: Counter() for k in modes}
     with ProcessPoolExecutor(
         workers, initializer=setup, initargs=(base, ranking, weights)
     ) as pool:
         for (_, row, _), rec in zip(
-            jobs, pool.map(partial(contest, protect=protect), jobs), strict=True
+            jobs,
+            pool.map(partial(contest, protect=protect, counterplay=counterplay), jobs),
+            strict=True,
         ):
             append(output, [rec])
             for k, values in points.items():
@@ -134,6 +160,8 @@ def run(base, ranking, weights, sources, probes, output, workers, protect=False)
     for k in modes:
         print(k, dict(total[k]))
         report(points["061"], points[k], labels=("061", k))
+    if counterplay:
+        report(points["protected"], points["strict"], labels=("protected", "strict"))
     report(points["relative"], points["learned"], labels=("relative", "learned"))
 
 
@@ -146,5 +174,10 @@ if __name__ == "__main__":
     p.add_argument("--workers", type=int, default=2)
     p.add_argument(
         "--protect", action="store_true", help="also report the forced-loss veto"
+    )
+    p.add_argument(
+        "--counterplay",
+        action="store_true",
+        help="also compare the protected baseline and reply screens",
     )
     run(**vars(p.parse_args()))
