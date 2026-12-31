@@ -60,6 +60,19 @@ fn relays(board: Board, quiet: usize, actions: Vec<Action>) -> PyResult<Vec<bool
 }
 
 #[pyfunction]
+fn finish_line(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    depth: usize,
+    order: Vec<Action>,
+    budget: usize,
+) -> PyResult<(Option<Action>, usize)> {
+    forcing::finish::choose(board, ranks, quiet, depth, order, budget)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn forced_lines(
     board: Board,
     ranks: [u16; 60],
@@ -311,6 +324,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(counterattacks, m)?)?;
     m.add_function(wrap_pyfunction!(relays, m)?)?;
     m.add_function(wrap_pyfunction!(forced_lines, m)?)?;
+    m.add_function(wrap_pyfunction!(finish_line, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
     m.add_function(wrap_pyfunction!(flank_cover, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
