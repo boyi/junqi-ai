@@ -437,7 +437,7 @@
         <div class="duelHead">
           <div class="row">
             <strong id="duelRound"></strong>
-            <div id="duelScore">你 <b id="points">0 比 0</b> 061</div>
+            <div id="duelScore">你 <b id="points">0 比 0</b> <span id="duelOpponent">061</span></div>
           </div>
           <p id="duelSeat"></p>
         </div>
@@ -725,7 +725,10 @@
     const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", ...experimental];
     let trial = null;
     let challenge = null;
-    const duel = location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
+    const is114 = location.pathname.endsWith("/duel-114.html");
+    const duelVersion = is114 ? "114" : "061";
+    const duelModel = "TACTIC-" + duelVersion;
+    const duel = is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
     let gameOne = null;
     let optedIn = false;
     const pointsFor = (s) => s.result[0] === 2 ? 0.5 : Number(s.result[0] === s.side);
@@ -769,7 +772,8 @@
     }
     if (duel) {
       document.documentElement.classList.add("duel");
-      document.title = "两局换边挑战 · 双人暗棋 061";
+      document.title = "两局换边挑战 · 双人暗棋 " + duelVersion;
+      $("duelOpponent").textContent = duelVersion;
       if (location.protocol === "http:") $("disclosure").textContent += "当前连接未加密。";
       $("duelHome").hidden = false;
       $("duelPanel").append($("play"));
@@ -816,7 +820,7 @@
         $("invite").setAttribute("href", "?challenge=" + version);
       }
       $("watch").hidden = reviewing || watching || !s.result || !s.opening;
-      $("rematch").hidden = reviewing || watching || !s.result || !challenges.includes(opponent);
+      $("rematch").hidden = reviewing || watching || !s.result || (!duel && !challenges.includes(opponent));
       $("new").textContent = s.setup ? "重新布阵" : "新对局";
       $("fullBox").hidden = !(reviewing || watching || s.result);
       $("hint").textContent = s.result
@@ -885,7 +889,7 @@
     async function api(data, controller = new AbortController()) {
       const timer = setTimeout(() => controller.abort(), 12000);
       try {
-        const res = await fetch("./api", {
+        const res = await fetch(is114 ? "./114/api" : "./api", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
@@ -1142,7 +1146,7 @@
       optedIn = false;
       if (!participate) return request("begin");
       // Create a browser code only after explicit consent. Never reuse a match token.
-      const key = "junqi-volunteer";
+      const key = is114 ? "junqi-volunteer-114" : "junqi-volunteer";
       try {
         let participant = window.localStorage.getItem(key);
         if (!/^[a-f0-9]{32}$/.test(participant)) {
@@ -1216,12 +1220,12 @@
         if (data.logs.includes(preferred)) $("exp").value = preferred;
         setBusy(false);
         if (duel) {
-          if (!data.models.includes("TACTIC-061")) {
+          if (!data.models.includes(duelModel)) {
             setBusy(true);
-            showError("当前没有 061 对手，请返回普通对局。");
+            showError("当前没有 " + duelVersion + " 对手，请返回普通对局。");
             return;
           }
-          challenge = $("model").value = "TACTIC-061";
+          challenge = $("model").value = duelModel;
           drawSides();
           return mode(false);
         }

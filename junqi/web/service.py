@@ -1,6 +1,7 @@
 """Local-only game and replay service. Never return a live opponent's setup."""
 
 from collections import OrderedDict
+from dataclasses import dataclass
 from functools import lru_cache
 import json
 import logging
@@ -79,12 +80,21 @@ def frame(game, side, events, memory, reveal):
     )
 
 
+@dataclass(frozen=True)
+class PlannedTrial:
+    """Shared, stateless player and digest of the exact weights it loaded."""
+
+    player: object
+    digest: str
+
+
 class Match:
     def __init__(self, side, first, opponent, *, trial=None):
         if side not in (0, 1) or first not in (0, 1):
             raise ValueError("请选择执棋方")
         self.side, self.first, self.opponent = side, first, opponent
         self.trial = trial
+        self.pending = None
         layouts = ["random", "random"]
         rng = SystemRandom()
         if trial is not None or (
@@ -127,7 +137,8 @@ class Match:
             self.setup = False
             self.memories = [Memory(private_setup(self.initial, p), p, self.first) for p in (0, 1)]
             try:
-                self.entry = human.enroll(self, req, files)
+                digest = self.trial.digest if isinstance(self.trial, PlannedTrial) else None
+                self.entry = human.enroll(self, req, files, weights=digest)
                 self.record_error = req.get("volunteer") is True and self.entry is None
             except OSError:
                 self.record_error = True
@@ -141,14 +152,26 @@ class Match:
             and not self.game.is_terminal()
             and self.game.current_player() != self.side
         ):
-            v = self.memories[1 - self.side].decision()
-            scores = (
-                distribution(self.opponent, v, files)
-                if self.trial is None
-                else probabilities(self.trial, v)
-            )
-            k = max(range(len(scores)), key=scores.__getitem__)
-            self.move(rotate(v.actions[k], 1 - self.side))
+            if isinstance(self.trial, PlannedTrial):
+                side = 1 - self.side
+                action, pending = self.trial.player.step(
+                    private_setup(self.initial, side),
+                    side,
+                    self.first,
+                    tuple(map(tuple, self.events)),
+                    self.pending,
+                )
+                self.move(action)  # step returns absolute coordinates
+                self.pending = pending
+            else:
+                v = self.memories[1 - self.side].decision()
+                scores = (
+                    distribution(self.opponent, v, files)
+                    if self.trial is None
+                    else probabilities(self.trial, v)
+                )
+                k = max(range(len(scores)), key=scores.__getitem__)
+                self.move(rotate(v.actions[k], 1 - self.side))
         mem = (
             Memory(private_setup(self.initial, self.side), self.side, self.first)
             if self.setup
@@ -197,7 +220,7 @@ class Service:
             # A replay folder cannot install or replace a challenge checkpoint.
             if (
                 folder.name not in OPTIONAL
-                and folder.name not in ("TACTIC-082Q", "TACTIC-083", "TACTIC-084", "TACTIC-085", "TACTIC-086", "TACTIC-087", "TACTIC-088")
+                and folder.name not in ("TACTIC-082Q", "TACTIC-083", "TACTIC-084", "TACTIC-085", "TACTIC-086", "TACTIC-087", "TACTIC-088", "TACTIC-114")
                 and (folder / "actor.pt").is_file()
             ):
                 self.files[folder.name] = folder / "actor.pt"

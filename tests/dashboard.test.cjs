@@ -24,7 +24,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false, dr
       };
       w.fetch = (url, { body, signal }) =>
         new Promise((resolve, reject) => {
-          requests.push({ data: JSON.parse(body), signal, resolve, reject });
+          requests.push({ url, data: JSON.parse(body), signal, resolve, reject });
         });
     },
   });
@@ -35,6 +35,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false, dr
   async function respond(op, data, status = 200) {
     const req = requests.shift();
     assert.equal(req?.data.op, op);
+    assert.equal(req.url, query.startsWith("duel-114.html") ? "./114/api" : "./api");
     req.resolve({ ok: status === 200, status, json: async () => data });
     await flush();
   }
@@ -61,7 +62,7 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false, dr
     moved: Array(60).fill(false),
     events: [],
   };
-  if (!requests.length && query === "duel.html") return { el, requests };
+  if (!requests.length && ["duel.html", "duel-114.html"].includes(query)) return { el, requests };
   const initial = requests[0].data;
   if (!review) {
     assert.equal(requests[0].data.model, el("model").value);
@@ -551,4 +552,39 @@ test("duel does not substitute a different opponent when 061 is missing", async 
   assert.equal(requests.length, 0);
   assert.equal(el("duelPanel").hidden, true);
   assert.match(el("notice").textContent, /没有 061/);
+});
+
+test("114 keeps a separate browser ID and offers a fresh choice on the return leg", async (t) => {
+  const { el, requests, respond, base, initial } = await page(t, {
+    query: "duel-114.html?duel=061&volunteer=true", models: [...duelModels, "TACTIC-114"],
+  });
+  assert.equal(initial.model, "TACTIC-114");
+  assert.equal(el("duelOpponent").textContent, "114");
+  const store = el("guest").ownerDocument.defaultView.localStorage;
+  assert.equal(store.length, 0);
+  const old = "b".repeat(32);
+  store.setItem("junqi-volunteer", old);
+  el("join").click();
+  assert.equal(requests[0].data.volunteer, true);
+  assert.equal(requests[0].data.participant, store.getItem("junqi-volunteer-114"));
+  assert.notEqual(requests[0].data.participant, old);
+  assert.equal(store.getItem("junqi-volunteer"), old);
+  const end = { ...base, side: initial.side, setup: false, result: [initial.side, "flag"], opening: base.cells };
+  await respond("begin", end);
+  assert.equal(el("rematch").hidden, false);
+  el("rematch").click();
+  assert.equal(requests[0].data.side, 1 - initial.side);
+  assert.equal(requests[0].data.first, initial.first);
+  assert.equal(requests[0].data.model, "TACTIC-114");
+  await respond("new", { ...base, side: 1 - initial.side, token: "other" });
+  el("guest").click();
+  assert(!("participant" in requests[0].data || "volunteer" in requests[0].data));
+  await respond("begin", { ...base, setup: false });
+  assert.match(el("duelNote").textContent, /未参加/);
+});
+
+test("114 cannot fall back to 061", async (t) => {
+  const { el, requests } = await page(t, { query: "duel-114.html", models: duelModels });
+  assert.equal(requests.length, 0);
+  assert.match(el("notice").textContent, /没有 114/);
 });

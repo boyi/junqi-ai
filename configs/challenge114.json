@@ -1,0 +1,9 @@
+{
+  "model": "TACTIC-114",
+  "retry": false,
+  "sha256": {
+    "junqi/web/tactic061.pt": "d61518330164f9bc18496752a6c3a441d0afc242e1fd48899599407f78bf21c8",
+    "configs/finish113.json": "b9b4083feda4b5edc8a0974478be887918b5f78930e52b5391bdfc3ea8067a27",
+    "configs/breakthrough114.json": "9727108efe2bda0bd5b86dc90128c9292a4f94b32412e1cff0ce2dd6e1a8bf58"
+  }
+}
