@@ -82,6 +82,24 @@ def breach_verdict(v, action, guard):
     return "breach_unresolved"
 
 
+def sacrifice_verdict(v, action, guard):
+    """Audit a certain material loss over the opponent's next two replies."""
+    proof = Defence(v, guard)
+    others = [m for m in v.actions if m != action]
+    if (
+        others
+        and proof.check([action], 2, True)
+        and len(proof.check(others, 2, False)) == len(others)
+    ):
+        return "sacrifice_only_defence"
+    # A non-losing move must independently certify the defence. It may
+    # still have other drawbacks or miss a winning attack.
+    alternatives = sorted(guard.allowed - guard.losses - guard.hangs - guard.waste)
+    if alternatives and proof.check(alternatives, 2, True):
+        return "sacrifice_alternative_holds"
+    return "sacrifice_unresolved"
+
+
 def inspect_deep(v, action):
     """Check supported identities and the replies available before moving."""
     guard = Guard(v, Evidence(v.history))
@@ -121,6 +139,8 @@ def inspect_deep(v, action):
     ):
         if action in candidates and guard.allowed - candidates:
             counts[label] += 1
+    if counts["losing_attack"]:
+        counts[sacrifice_verdict(v, action, guard)] += 1
     return counts
 
 
