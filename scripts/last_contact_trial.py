@@ -50,10 +50,16 @@ def run(
     race_only=False,
     entry=False,
     gate=False,
+    choice=None,
 ):
     torch.set_num_threads(1)
     load()  # Require the frozen weights.
-    if gate:
+    if choice is not None:
+        from junqi.search.choice_attack import ChoicePlayer
+        from junqi.search.engineer_race import GatePlayer
+
+        before, cls = GatePlayer, ChoicePlayer
+    elif gate:
         from junqi.search.engineer_race import GatePlayer
 
         before, cls = RacePlayer, GatePlayer
@@ -64,7 +70,8 @@ def run(
     else:
         before, cls = ProbePlayer, RacePlayer if race_only else MobilePlayer
     base = before(*(ROOT / name for name in FILES))
-    player = cls(*(ROOT / name for name in FILES))
+    kwargs = {"choice": choice} if choice is not None else {}
+    player = cls(*(ROOT / name for name in FILES), **kwargs)
 
     def contact(v, old):
         return player.proposal(v, old) is not None
@@ -98,4 +105,7 @@ if __name__ == "__main__":
         "--entry", action="store_true", help="compare 117 with staging alone"
     )
     group.add_argument("--gate", action="store_true", help="compare 117 with full 118")
+    group.add_argument(
+        "--choice", type=Path, help="compare 118 with the specified 119 placement net"
+    )
     run(**vars(parser.parse_args()))
