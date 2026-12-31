@@ -93,6 +93,90 @@ pub fn holds(
     Ok(root.cover::<true>(m, 2, &mut fuel))
 }
 
+/// A quiet move may give an unobserved engineer a tempo to leave cover,
+/// get onto a rail, remove the flag guard and take the flag. Check all our
+/// legal counterplays, including interference before the second rail move.
+pub fn sorties(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    m: Action,
+) -> Result<Vec<Action>, &'static str> {
+    use crate::board::{ENGINEER, MINE};
+    let root = Position::new(board, ranks, quiet)?;
+    if !root.moves(0).contains(&m) || board[m.1] != 0 {
+        return Err("expected a legal quiet move");
+    }
+    let flag = board
+        .iter()
+        .position(|&x| x == FLAG)
+        .ok_or("missing flag")?;
+    if ![56, 58].contains(&flag) || board.iter().filter(|&&r| r == FLAG).count() != 1 {
+        return Err("invalid flag placement");
+    }
+    let gate = flag - 5;
+    let mut result = Vec::new();
+    if quiet >= 66 || !matches!(board[gate], 0 | MINE) {
+        return Ok(result);
+    }
+    root.every_outcome(m, |away| {
+        let attacks = away.moves(1);
+        for &(x, y) in &attacks {
+            if x >= 30
+                || y >= 30
+                || away.board[y] != 0
+                || away.ranks[x] & (1 << ENGINEER) == 0
+                || attacks.contains(&(x, gate))
+            {
+                continue;
+            }
+            let mut b = away.board;
+            b[x] = 0;
+            b[y] = -ENGINEER;
+            if crate::board::reachable(&b, y, ENGINEER) & (1 << gate) == 0 {
+                continue;
+            }
+            // Position uses the least possible rank per square. Conditioning
+            // this one attacker never conditions the defence below.
+            let mut fuel = 30_000;
+            if root
+                .engineer_at(x)
+                .breached(m, &[x, y, gate, flag], &mut fuel)
+            {
+                result.push((x, y));
+            }
+        }
+        true
+    });
+    Ok(result)
+}
+
+/// Regenerate the same kind of certificate at each actual decision.
+/// A winding rail movement is evidence even if the moved piece survives.
+pub fn interceptions(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    actions: Vec<Action>,
+    depth: usize,
+) -> Result<Vec<bool>, &'static str> {
+    if !(1..=3).contains(&depth) {
+        return Err("expected one to three opponent turns");
+    }
+    let root = Position::new(board, ranks, quiet)?;
+    let legal = root.moves(0);
+    actions
+        .into_iter()
+        .map(|m| {
+            if !legal.contains(&m) {
+                return Err("illegal proposed interception");
+            }
+            let mut fuel = 1_000_000;
+            Ok(root.cover::<true>(m, depth, &mut fuel))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +219,36 @@ mod tests {
         assert!(p
             .engineer_at(25)
             .every_outcome((25, 29), |q| q.ranks[29] == (1 << 1)));
+    }
+
+    #[test]
+    fn staging_needs_an_engineer_and_time_to_get_there() {
+        let mut board = [0; 60];
+        let mut ranks = [0; 60];
+        board[56] = FLAG;
+        board[3] = -FLAG;
+        ranks[3] = FLAG_BIT;
+        board[51] = 11;
+        board[16] = 3;
+        board[13] = -13;
+        ranks[13] = (1 << 1) | (1 << 5);
+        let m = (16, 11);
+        let raids = sorties(board, ranks, 0, m).unwrap();
+        assert!(raids.contains(&(13, 19)));
+        assert!(sorties(board, ranks, 0, (16, 15)).unwrap().is_empty());
+        assert!(sorties(board, ranks, 66, m).unwrap().is_empty());
+        assert!(sorties(board, ranks, 0, (16, 19)).is_err());
+        for depth in [0, 4] {
+            assert!(interceptions(board, ranks, 0, vec![m], depth).is_err());
+        }
+        assert!(interceptions(board, ranks, 0, vec![m], 3).unwrap() == [false]);
+        assert_eq!(
+            interceptions(board, ranks, 0, vec![m], 2).unwrap(),
+            [holds(board, ranks, 0, m).unwrap()]
+        );
+        ranks[13] = 1 << 5;
+        assert!(sorties(board, ranks, 0, m).unwrap().is_empty());
+        board[13] = -5;
+        assert!(sorties(board, ranks, 0, m).is_err());
     }
 }

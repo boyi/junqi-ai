@@ -1,0 +1,59 @@
+<label for="decision">查看关键手</label>
+<select id="decision"></select>
+<div id="why" aria-live="polite"></div>
+<details>
+  <summary>试一手 · 连长怎样挡住工兵？</summary>
+  <p>取自 138b 第 21 局。在第 99 手改走 D2 → D1，假设对方仍从 C4 走到 D5。现在是第 101 手。连长去哪，才能保证再守两轮？</p>
+  <svg id="diagram" viewBox="0 0 392 663" role="img" aria-label="连长在 D1，D5 暗子有可能是工兵"></svg>
+  <div id="choices"></div>
+  <div aria-live="polite" id="outcome">选一个合法落点，看看能否防住。</div>
+</details>
+<style>
+  section {min-width:0}
+  #versions button {min-width:0;padding-inline:2px}
+  @media(max-width:420px){#versions small {font-size:11px;word-spacing:-0.24em}}
+  details {margin-top:14px;padding:11px 14px;border:1px solid #bbcbbf;border-radius:10px;background:#edf1e7}
+  summary {cursor:pointer;font-weight:650}
+  #why {font-size:14px;color:#805022}
+  #diagram {display:block;background:#173f39;max-height:425px;border-radius:12px;margin:auto}
+  #choices {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:12px 0}
+  #outcome {min-height:3.4em}
+</style>
+<!--logic-->
+function updateChoices(g) {
+  const sel = $("decision");
+  const options = g.decisions.map(([t, title]) => new Option(title, t));
+  sel.disabled = !options.length;
+  sel.replaceChildren(new Option(options.length ? "选择手数" : "无其他改走", ""), ...options);
+  const decision = g.decisions.find(d => d[0] === at);
+  sel.value = decision ? String(at) : "";
+  $("why").textContent = decision ? decision[2] : "";
+}
+$("decision").onchange = (e) => {
+  if (e.target.value !== "") update(+e.target.value);
+};
+const lesson = LESSON_DATA;
+function answer(j) {
+  let svg = base.replace('id="tip"', 'id="lessonTip"');
+  lesson.board.forEach((p,i) => {
+    if (!p) return;
+    svg += rect(i,52,33,6,p>0 ? "#f4cc85" : "#85c5bf","none");
+    svg += text(x(i),y(i),names[Math.abs(p)],"#15392e",18,700);
+  });
+  if (j != null) {
+    svg += rect(j,57,38,7,"none","#ff946a",3);
+    $("outcome").textContent = cell(j) + (lesson.safe.includes(j) ?
+      " 能守。连长挡住左侧铁路，D5 的工兵不能直达 K2 排雷。其他合法应手也有防法。" :
+      " 留下了 D5 直达 K2 的路线。试试靠近军旗一侧的边路铁路。");
+  }
+  for (const b of $("choices").children) b.setAttribute("aria-pressed", +b.value === j);
+  $("diagram").innerHTML = svg;
+}
+for (const j of lesson.options) {
+  const button = document.createElement("button");
+  button.textContent = cell(j);
+  button.value = j;
+  button.onclick = () => answer(j);
+  $("choices").append(button);
+}
+answer(null);

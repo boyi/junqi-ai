@@ -164,6 +164,28 @@ fn defence_lines(
 }
 
 #[pyfunction]
+fn rail_sorties(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    action: Action,
+) -> PyResult<Vec<Action>> {
+    forcing::defence::rail::sorties(board, ranks, quiet, action).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn interceptions(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    actions: Vec<Action>,
+    depth: usize,
+) -> PyResult<Vec<bool>> {
+    forcing::defence::rail::interceptions(board, ranks, quiet, actions, depth)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn rail_hold(board: Board, ranks: [u16; 60], quiet: usize, action: Action) -> PyResult<bool> {
     forcing::defence::rail::holds(board, ranks, quiet, action).map_err(PyValueError::new_err)
 }
@@ -360,6 +382,8 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(finish_line, m)?)?;
     m.add_function(wrap_pyfunction!(defence_lines, m)?)?;
     m.add_function(wrap_pyfunction!(flank_cover, m)?)?;
+    m.add_function(wrap_pyfunction!(rail_sorties, m)?)?;
+    m.add_function(wrap_pyfunction!(interceptions, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
     m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
     m.add_function(wrap_pyfunction!(approach_losses, m)?)?;
