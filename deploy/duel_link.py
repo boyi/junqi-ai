@@ -53,16 +53,34 @@ def linked(home, duel):
     return home.replace(style, STYLE + style).replace(nav, LINK + nav)
 
 
+def linked114(home, duel):
+    """Keep the original 061 link and board. Add a new tab by the model selector."""
+    if any(
+        key not in duel
+        for key in ('id="join"', 'id="guest"', "/duel-114.html", "./114/api")
+    ):
+        raise ValueError("expected the voluntary 114 challenge")
+    marker = '        <a id="trial" hidden></a>'
+    if home.count(marker) != 1 or 'href="./duel-114.html"' in home:
+        raise ValueError("unexpected or already linked home")
+    link = (
+        '        <a href="./duel-114.html" target="_blank" rel="noopener"\n'
+        '           style="display:block;color:#205544;margin:0 0 10px;font-weight:600">'
+        "挑战 114 · 两局换边 ↗</a>\n"
+    )
+    return home.replace(marker, link + marker)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("directory", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--add-114", action="store_true")
     args = p.parse_args()
-    result = linked(
-        *(
-            (args.directory / f).read_text(encoding="utf8")
-            for f in ("index.html", "duel.html")
-        )
+    transform = linked114 if args.add_114 else linked
+    page = "duel-114.html" if args.add_114 else "duel.html"
+    result = transform(
+        *((args.directory / f).read_text(encoding="utf8") for f in ("index.html", page))
     )
     with args.output.open("x", encoding="utf8") as stream:
         stream.write(result)

@@ -10,6 +10,7 @@ import json
 class GameSite(SimpleHTTPRequestHandler):
     # Keep the browser connection warm across moves. The single-threaded
     # inference server still gets a short-lived loopback connection per POST.
+    challenge114 = False
     protocol_version = "HTTP/1.1"
     timeout = 60
     disable_nagle_algorithm = True
@@ -28,7 +29,11 @@ class GameSite(SimpleHTTPRequestHandler):
         return True
 
     def do_POST(self):
-        if self.path != "/junqi/api":
+        if self.path == "/junqi/api":
+            backend_port = 18821
+        elif self.challenge114 and self.path == "/junqi/114/api":
+            backend_port = 18822
+        else:
             return self.send_error(404)
         address, port = self.connection.getsockname()[:2]
         host = f"{address}:{port}"
@@ -57,7 +62,7 @@ class GameSite(SimpleHTTPRequestHandler):
             return self.send_error(400)
 
         # Never forward a client-supplied URL, cookies, or credentials.
-        backend = HTTPConnection("127.0.0.1", 18821, timeout=15)
+        backend = HTTPConnection("127.0.0.1", backend_port, timeout=15)
         try:
             backend.request("POST", "/api", body, {"Content-Type": "application/json"})
             response = backend.getresponse()
@@ -79,7 +84,9 @@ if __name__ == "__main__":
     parser.add_argument("port", type=int)
     parser.add_argument("--bind", required=True)
     parser.add_argument("--directory", required=True)
+    parser.add_argument("--challenge-114", action="store_true")
     args = parser.parse_args()
+    GameSite.challenge114 = args.challenge_114
     handler = partial(GameSite, directory=args.directory)
     with ThreadingHTTPServer((args.bind, args.port), handler) as site:
         site.serve_forever()

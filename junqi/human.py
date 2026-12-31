@@ -40,7 +40,7 @@ def write_record(path, data):
     os.replace(f.name, path)
 
 
-def enroll(match, req, files):
+def enroll(match, req, files, *, weights=None):
     browser = req.get("participant")
     if req.get("volunteer") is not True or match.opponent not in files:
         return None
@@ -53,7 +53,7 @@ def enroll(match, req, files):
         side=match.side,
         first=match.first,
         model=match.opponent,
-        weights=fingerprint(model, model.stat().st_mtime_ns),
+        weights=weights or fingerprint(model, model.stat().st_mtime_ns),
         code=engine_version(),
         rules=RULES,
         board=BOARD,
