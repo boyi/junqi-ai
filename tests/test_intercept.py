@@ -140,3 +140,17 @@ def test_a_visible_signal_commits_us_to_a_real_defence(monkeypatch):
     )
     assert a[1] in range(30, 51, 5) and player.actions[-1]["depth"] == 2
     assert player.pending[-1] == 1
+
+
+def test_exit_must_not_leave_the_rail_attack_open():
+    v = view(141, 72)
+    assert policy.escape(v, (6, 7)) == (6, 11)
+    assert not audit.ck.safe(audit.ck.position(v), (6, 7))
+    assert audit.ck.safe(audit.ck.position(v), (6, 11))
+    assert not policy.sorties(policy.Defence(v), (6, 11))
+    u = view(142, 71)
+    d = policy.Defence(u)
+    pool = [m for m in u.actions if not u.board[m[1]] and m in d.guard.allowed]
+    assert policy.holds(d, pool, 1) == {(7, 13)}
+    assert policy.sorties(d, (7, 13))
+    assert policy.escape(u, (7, 12)) is None

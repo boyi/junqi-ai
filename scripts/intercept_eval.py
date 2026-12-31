@@ -27,7 +27,7 @@ def describe(p):
 
 class Player:
     def __init__(self, mode):
-        if mode not in ("full", "stage", "rolling", "guarded", "prefer"):
+        if mode not in ("full", "stage", "rolling", "guarded", "prefer", "escape"):
             raise ValueError("unknown policy")
         self.base = pe.controller("119")
         self.actor = self.base.actor
@@ -73,12 +73,19 @@ class Player:
                 old,
                 full_only=self.mode == "full",
                 guarded=self.mode == "guarded",
-                prefer_safe=self.mode == "prefer",
+                prefer_safe=self.mode in ("prefer", "escape"),
             )
             if p:
                 self.actions.append(describe(p))
                 self.pending = (v, p.move, p)
                 return rotate(p.move, seat), post
+            if self.mode == "escape" and self.actions:
+                move = policy.escape(v, old)
+                if move:
+                    self.actions.append(
+                        {"at": n, "move": move, "old": old, "escape": True}
+                    )
+                    return rotate(move, seat), post
         return a, post
 
 
@@ -112,7 +119,7 @@ def play(r, mode, start):
             t = z["at"]
             if tuple(line[t][1:3]) != z["move"]:
                 raise ValueError("different move")
-            turns = z.get("depth", 0)
+            turns = z.get("depth", 1)
             if "raids" in z:
                 turns = 2
                 if z["full"] or (
@@ -174,6 +181,20 @@ def prefer(r, row):
     return play(r, "prefer", row["start"])
 
 
+def escape(r, row):
+    preferred = row["prefer"]
+    occupied = {z["at"] for z in preferred["actions"]}
+    if occupied:
+        h = r["events"][: min(occupied)] + preferred["suffix"]
+        own = private_setup(r["board"], 0)
+        for t in range(min(occupied) + 2, len(h), 2):
+            if t not in occupied:
+                v = reconstruct(own, 0, r["first"], h[:t])
+                if policy.escape(v, tuple(h[t][1:3])):
+                    return play(r, "escape", row["start"])
+    return preferred
+
+
 @torch.no_grad()
 def evaluate(job):
     g, i, version, r = job
@@ -192,6 +213,7 @@ def evaluate(job):
         row["rolling"] = renew(r, row)
         row["guarded"] = protect(r, row)
         row["prefer"] = prefer(r, row)
+        row["escape"] = escape(r, row)
     return row
 
 
@@ -214,7 +236,14 @@ def run(output, runs, workers):
                     row["base"],
                     *[
                         row[k]["score"]
-                        for k in ("full", "stage", "rolling", "guarded", "prefer")
+                        for k in (
+                            "full",
+                            "stage",
+                            "rolling",
+                            "guarded",
+                            "prefer",
+                            "escape",
+                        )
                         if k in row
                     ],
                     flush=True,

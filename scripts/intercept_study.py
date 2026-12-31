@@ -24,7 +24,7 @@ NOTES = {
     (
         "136",
         72,
-    ): "第 114 手回到 G1，两手后又去 G4。对手推迟进攻，最终吃光我方能动的子，丢了原本的和棋。",
+    ): "第 114 手回到 G1，两手后又去 G4。择优版丢了和棋。切换退路版看第 142 手，回 C2 后守和。",
     (
         "139b",
         48,
@@ -79,6 +79,8 @@ def decision(a):
             if a["full"]
             else "能守两轮，若对手走出预警路线，再守一轮。"
         )
+    elif a.get("escape"):
+        note += "这是允许的空格走法中，唯一可以保证对手下一手无法取胜的落点。"
     else:
         note += f"兑现之前的防守，还需守过对手 {a['depth']} 手。"
     return [t, f"第 {t + 1} 手 · {square(i)} → {square(j)}", note]
@@ -89,7 +91,7 @@ def pack(r, row):
     h = r["events"]
     at = row["stage"]["actions"][0]["at"]
     games = []
-    for mode in (None, "stage", "guarded", "prefer"):
+    for mode in (None, "stage", "guarded", "prefer", "escape"):
         item = row.get(mode)
         line = report.line(r, item)
         if h[:at] != line[:at]:
@@ -123,7 +125,7 @@ def pack(r, row):
         key,
         f"第 {at + 1} 手，原定 {square(h[at][1])} 去 {square(h[at][2])}。对照回防后的路线。",
     )
-    text = "回防优先保旗。禁送排除一定能被白吃的落点。择优只在防守保证相同时优先保子。"
+    text = "回防优先保旗。禁送排除一定能被白吃的落点。择优在防守保证相同时优先保子。退路版还会保留最后一枚棋的安全落点。"
     value = {"at": at, "own": private_setup(r["board"], 0)[30:], "games": games}
     return (
         (list(NOTES).index(key) if key in NOTES else len(NOTES), key),
@@ -172,14 +174,14 @@ def run(output, sets):
         ("分叉前的箭头", "分叉或改走前的箭头"),
         (
             'id="candidate">禁送</button>',
-            'id="candidate">禁送</button><button id="prefer">择优</button>',
+            'id="candidate">禁送</button><button id="prefer">择优</button><button id="escape">退路</button>',
         ),
-        ('"camp", "candidate"]', '"camp", "candidate", "prefer"]'),
-        ('"回防", "禁送"]', '"回防", "禁送", "择优"]'),
-        ("version = 2,", "version = 3,"),
+        ('"camp", "candidate"]', '"camp", "candidate", "prefer", "escape"]'),
+        ('"回防", "禁送"]', '"回防", "禁送", "择优", "退路"]'),
+        ("version = 2,", "version = 4,"),
         (
             '$("prev").onclick',
-            '$("prefer").onclick = () => { version=3; update(games[study].at); };\n$("prev").onclick',
+            '$("escape").onclick = () => { version=4; update(games[study].at); }; $("prefer").onclick = () => { version=3; update(games[study].at); };\n$("prev").onclick',
         ),
     ]:
         if page.count(old) != 1:

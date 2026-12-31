@@ -15,7 +15,7 @@ from scripts import intercept_eval as ev
 from scripts.replan_eval import summary
 
 policy = ev.policy
-modes = ("base", "full", "stage", "rolling", "guarded", "prefer")
+modes = ("base", "full", "stage", "rolling", "guarded", "prefer", "escape")
 
 
 def records(runs, source):
@@ -104,7 +104,7 @@ def verify(actor, r, item, mode, cache):
                 old,
                 full_only=mode == "full",
                 guarded=mode == "guarded",
-                prefer_safe=mode == "prefer",
+                prefer_safe=mode in ("prefer", "escape"),
             )
             if not p or node != json.loads(json.dumps(ev.describe(p))):
                 raise ValueError("different proposal")
@@ -116,6 +116,16 @@ def verify(actor, r, item, mode, cache):
             stats["renewal"] += bool(due)
             due = p.remaining(h[t + 1]) if t + 1 < len(h) else 0
             stats["signal"] += int(not p.full and due == 2)
+        elif node.get("escape"):
+            if (
+                mode != "escape"
+                or due
+                or last < 0
+                or policy.escape(v, old) != move
+                or not audit.ck.safe(audit.ck.position(v), move)
+            ):
+                raise ValueError("invalid escape")
+            stats["escape"] += 1
         else:
             if (
                 not due

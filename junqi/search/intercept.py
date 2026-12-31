@@ -7,8 +7,10 @@ import torch
 from junqi._engine import interceptions, moves, rail_sorties
 from junqi.agents.inference import neural_prior
 from junqi.envs.game import BASES, Action, View, reconstruct
+from junqi.search import blockade
 from junqi.search.attack import prove
 from junqi.search.escape_plan import event
+from junqi.search.last_contact import last
 from junqi.search.paired_reply import check
 from junqi.search.rescue import Defence
 from junqi.search.sampling import opening
@@ -126,3 +128,23 @@ def finish(actor, v, old, depth):
     return max(
         (m for m in v.actions if m in allowed), key=lambda m: prior[v.actions.index(m)]
     )
+
+
+def escape(v, old):
+    """After a defence, preserve the last unit's sole safe quiet exit."""
+    check(v)
+    if old not in v.actions:
+        raise ValueError("illegal original")
+    if not last(v, old) or not eligible(v, old):
+        return None
+    d = Defence(v)
+    g = d.guard
+    if g.danger or g.forced or g.probes or holds(d, [old], 1):
+        return None
+    pool = [m for m in v.actions if not v.board[m[1]] and m in g.allowed]
+    safe = holds(d, pool, 1)
+    if len(safe) != 1 or prove(v, g.known)[1] or blockade.analyze(v, old).can_win:
+        return None
+    move = next(iter(safe))
+    # Do not walk back into the very kind of raid we just defended.
+    return None if sorties(d, move) else move
