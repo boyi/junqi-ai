@@ -4,6 +4,8 @@ import argparse
 import json
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
+from io import BytesIO
 
 import torch
 
@@ -19,7 +21,18 @@ from junqi.search.sampling import Sampler
 from scripts.engineer_entry_audit import replay
 
 FIXTURES = ROOT / "tests/choice_views.json"
-WEIGHTS = ROOT / "configs/choice119.pt"
+WEIGHTS = ROOT / "experiments/choice119.pt"
+CONTROL = WEIGHTS.with_name("choice119-control.pt")
+
+
+def frozen(path):
+    """Read the same checkpoint bytes that were checked against the manifest."""
+    entries = (ROOT / "configs/choice119.sha256").read_text().splitlines()
+    expected = {name: digest for digest, name in (line.split() for line in entries)}
+    data = path.read_bytes()
+    if sha256(data).hexdigest() != expected[path.relative_to(ROOT).as_posix()]:
+        raise ValueError("unexpected 119 checkpoint")
+    return BytesIO(data)
 
 
 def setup():
@@ -27,7 +40,7 @@ def setup():
     torch.set_num_threads(1)
     load()
     args = tuple(ROOT / name for name in FILES)
-    players = GatePlayer(*args), ChoicePlayer(*args, choice=WEIGHTS)
+    players = GatePlayer(*args), ChoicePlayer(*args, choice=frozen(WEIGHTS))
 
 
 def paired(job):
@@ -53,7 +66,7 @@ def jobs(count):
     ev = Evidence(v.history, stable_sampling=True)
     rows = estimates(players[0].actor.search, v, ev)
     samplers = [Sampler(ev, table.tolist()) for table in rows]
-    control = choice_belief.load(ROOT / "configs/choice119-control.pt")
+    control = choice_belief.load(frozen(CONTROL))
     full = players[1].nets
     decision, draws = set(), []
     for name, nets in (("ablation", control), ("119", full)):

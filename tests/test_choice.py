@@ -19,10 +19,12 @@ from junqi.search.sampling import Sampler
 from junqi.search.tree import Simulation
 from scripts import choice_report
 from scripts.breakthrough_audit import cases
-from scripts.choice_audit import FIXTURES, WEIGHTS
+from scripts.choice_audit import CONTROL, FIXTURES, WEIGHTS, frozen
 from scripts.last_contact_audit import decide
 
-CONTROL = WEIGHTS.with_name("choice119-control.pt")
+CHECKPOINTS = pytest.mark.skipif(
+    not (WEIGHTS.is_file() and CONTROL.is_file()), reason="optional local 119 weights"
+)
 LOCAL = pytest.mark.skipif(
     not (ROOT / FILES[0]).is_file(), reason="optional local 061 weights"
 )
@@ -35,7 +37,11 @@ def views():
 
 @pytest.fixture(scope="module")
 def nets():
-    return belief.load(WEIGHTS)
+    if WEIGHTS.is_file():
+        return belief.load(frozen(WEIGHTS))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(119)
+        return ia.Choice().eval(), belief.Belief().eval(), False
 
 
 @torch.no_grad()
@@ -86,9 +92,10 @@ def test_posterior_symmetry_and_inventory(views, nets):
         )
 
 
+@CHECKPOINTS
 def test_different_armies_keep_same_observation(views, nets, monkeypatch):
     v, old = views[1]
-    control = belief.load(CONTROL)
+    control = belief.load(frozen(CONTROL))
 
     def risk(n):
         return float(belief.distribution(n, v.history) @ MINES[:, old[1]].double())
@@ -128,6 +135,7 @@ def test_conditioned_cover_is_conservative(views):
 
 
 @LOCAL
+@CHECKPOINTS
 def test_decisions_both_seats_and_priority(views, monkeypatch):
     torch.set_num_threads(1)
     load()
@@ -147,6 +155,7 @@ def test_decisions_both_seats_and_priority(views, monkeypatch):
 
 
 @LOCAL
+@CHECKPOINTS
 def test_both_panels_required(views, nets, monkeypatch):
     actor = load()[1].player.actor
     v, old = views[1]
@@ -158,6 +167,7 @@ def test_both_panels_required(views, nets, monkeypatch):
 
 
 @LOCAL
+@CHECKPOINTS
 @pytest.mark.skipif(
     not (ROOT / "experiments/full077.pt").is_file(), reason="optional 077 weights"
 )

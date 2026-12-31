@@ -70,9 +70,15 @@
 
 ## 复现
 
-使用本地冻结 061 及其清单、077 权重和原有机器棋谱。两份 119 权重随代码提供。测试夹具只存己方开局、公开前缀和原着。命令中的输出路径需为空。
+使用本地冻结 061 及其清单、077 权重和原有机器棋谱。两份 119 权重单独存放在[本轮冻结快照](https://github.com/boyi/junqi-ai/tree/8e63e0e629fba9f0faf8bae5f96c59938856d226/configs)，与本地其他实验权重一样不需要提交到工作分支。测试夹具只存己方开局、公开前缀和原着。命令中的输出路径需为空。
 
 ```sh
+mkdir -p experiments
+snapshot=https://raw.githubusercontent.com/boyi/junqi-ai/8e63e0e629fba9f0faf8bae5f96c59938856d226/configs
+for name in choice119 choice119-control; do
+  test -f "experiments/$name.pt" || curl -fsSL "$snapshot/$name.pt" -o "experiments/$name.pt"
+done
+shasum -a 256 -c configs/choice119.sha256
 python -m pytest -q tests/test_choice.py
 python -m scripts.choice_audit --workers 3
 python -m scripts.fit_inaction choice.pt experiments/sources/{mixed,search,extra}/train.jsonl --workers 4
@@ -80,12 +86,12 @@ python -m scripts.inaction_examples choice.pt samples experiments/sources --work
 python -m scripts.fit_choice_belief choice.pt samples belief.pt
 python -m scripts.fit_choice_belief choice.pt samples ablation.pt --ablate
 python -m scripts.crossed_pairs experiments/061.pt crossed --seed 4500119 --blocks 8 --workers 4
-python -m scripts.choice_report experiments/061.pt experiments/full077.pt configs/choice119-control.pt configs/choice119.pt fresh.jsonl crossed --crossed-seed 4500119
+python -m scripts.choice_report experiments/061.pt experiments/full077.pt experiments/choice119-control.pt experiments/choice119.pt fresh.jsonl crossed --crossed-seed 4500119
 ```
 
-历史按 hold81 至 hold112、hold112c、hold113、new 顺序累计，组号从 1 开始。各批分开做行动回归，日志中的组号在该批内从 1 开始。以下以 113 举例。重复行动回归时，把最后一条命令中的模型换成 `configs/choice119-control.pt` 即可测量去掉新增信号后的改招。
+历史按 hold81 至 hold112、hold112c、hold113、new 顺序累计，组号从 1 开始。各批分开做行动回归，日志中的组号在该批内从 1 开始。以下以 113 举例。重复行动回归时，把最后一条命令中的模型换成 `experiments/choice119-control.pt` 即可测量去掉新增信号后的改招。
 
 ```sh
-python -m scripts.choice_report experiments/061.pt experiments/full077.pt configs/choice119-control.pt configs/choice119.pt history.jsonl hold{81..112}.jsonl hold112c.jsonl hold113.jsonl new.jsonl
-python -m scripts.last_contact_trial --choice configs/choice119.pt t-113.jsonl c-113.jsonl b-113.jsonl q-113.jsonl f-113.jsonl z-113.jsonl hold113.jsonl
+python -m scripts.choice_report experiments/061.pt experiments/full077.pt experiments/choice119-control.pt experiments/choice119.pt history.jsonl hold{81..112}.jsonl hold112c.jsonl hold113.jsonl new.jsonl
+python -m scripts.last_contact_trial --choice experiments/choice119.pt t-113.jsonl c-113.jsonl b-113.jsonl q-113.jsonl f-113.jsonl z-113.jsonl hold113.jsonl
 ```
