@@ -16,6 +16,7 @@ from scripts.replan_eval import summary
 
 def second(own, f, h):
     mem = Memory(own, 0, f)
+    # A flag capture cannot be diverted, even if the flag is still hidden.
     used = False
     for k, e in enumerate(h[: policy.LIMIT]):
         s, i, _, c, *_ = e

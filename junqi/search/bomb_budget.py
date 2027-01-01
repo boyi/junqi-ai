@@ -49,8 +49,8 @@ def alternative(base, own, seat, first, h, m):
     earlier = reconstruct(own, seat, first, h[:k])
     attack = v.history[k][1:3]
     for view, move in ((earlier, attack), (v, m)):
-        _, risk = before(base.actor.search, view, move)
-        if risk < MINIMUM:
+        ranks, risk = before(base.actor.search, view, move)
+        if risk < MINIMUM or (view is v and 12 in ranks):
             return
     new = regroup.develop(base, v, m)
     if new and not tempo_cover.hazards(v, new):

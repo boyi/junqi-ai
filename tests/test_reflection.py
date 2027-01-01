@@ -445,3 +445,29 @@ def test_direction_uses_the_other_proposal_even_when_the_baseline_agrees():
     assert report.direction(row) == (True, "worse")
     scores["revision"] = 0.5
     assert report.direction(row) == (True, "tie")
+
+
+def test_second_bomb_must_still_take_a_possible_flag(monkeypatch):
+    from junqi._engine import Game
+
+    from junqi.search import bomb_budget as bomb
+
+    own, _ = bomb_case()
+    board = list(flip([-x for x in own[:29:-1]])) + own[30:]
+    for i, j in [(30, 32), (5, 20), (6, 7)]:
+        board[i], board[j] = board[j], board[i]
+    game = Game(board, 0)
+    us = [(30, 25), (25, 15), (15, 5), (34, 29), (39, 24), (35, 5), (5, 6)]
+    them = [(20, 21), (10, 11), (11, 17), (6, 11), (17, 13), (13, 17), (17, 13)]
+    h = [game.step(m) for pair in zip(us, them, strict=True) for m in pair]
+    m = (6, 1)
+    v = reconstruct([0] * 30 + board[30:], 0, 0, h)
+    assert v.board[1] == -13 and game.step(m)[3] == 4
+    monkeypatch.setattr(
+        bomb.riposte, "belief", lambda *_: {24: {1: 1.0}, 1: {1: 0.99, 12: 0.01}}
+    )
+    monkeypatch.setattr(bomb.regroup, "develop", lambda *_: pytest.fail("flag attack"))
+    for _ in range(2):
+        for args in unchanged(v, board, 0, h):
+            assert bomb.Player(fake(m)).step(*args) == (rotate(m, args[1]), NONE)
+        board[1], board[3] = board[3], board[1]
