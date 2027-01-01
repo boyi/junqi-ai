@@ -97,7 +97,7 @@ def masked(base, v, q, args):
 
 
 @torch.no_grad()
-def verify(job):
+def record(job):
     g, r = job
     if any(g[k] != r[k] for k in ("group", "game")) or g["score"] != r["base"]:
         raise ValueError("different controls")
@@ -130,15 +130,22 @@ def verify(job):
         loss or follow.two_turns(s, x)
         for loss, x in zip(r["liability"], tails, strict=True)
     ]
+    return dict(**out, ply=t, other=r["other"], liability=r["liability"], either=either)
+
+
+@torch.no_grad()
+def verify(job):
+    out = record(job)
+    if "other" not in out:
+        return out
+    g, r = job
+    v, q = rows.unpack(r)
     base = ev.web.player
-    d = masked(base, v, q, (private_setup(b, 0), 0, f, h[:t]))
+    args = (private_setup(g["board"], 0), 0, g["first"], r["offer"]["prefix"])
+    d = masked(base, v, q, args)
     alt = raid.assess(base, v, q, seed=16002)
     return dict(
         **out,
-        ply=t,
-        other=r["other"],
-        liability=r["liability"],
-        either=either,
         detail=asdict(d),
         take=decisions(d),
         repeat=decisions(alt),
