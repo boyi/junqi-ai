@@ -42,14 +42,14 @@ def possible(change, own, f, h):
 
 
 @torch.no_grad()
-def run(job, *, policy=proven_rescue.Player):
+def run(job, *, policy=proven_rescue.Player, scan=possible):
     g, _ = job
     info = {k: g[k] for k in ("group", "game", "side", "first")}
     base = games.ev.web.player
     b, f, h = g["board"], g["first"], g["events"]
     own = private_setup(b, 0)
     agent = policy(base)
-    if not possible(agent.change, own, f, h):
+    if not scan(agent.change, own, f, h):
         return info
     line, y, a, c = games.verified(b, f, lambda: (Trace(base, policy), base))
     edits = a[0].changes
