@@ -18,8 +18,10 @@ def both(job):
     return base, score.run_game(base)
 
 
-def run(folder, workers, replies=False):
+def run(folder, workers, replies=False, ledger=False):
     extra = (TEST, ("161",)) if replies else (TEST,)
+    if ledger:
+        extra = TEST, ("161",), ("162",)
     print("layouts", games.layouts(*extra), flush=True)
     jobs = schedule(extra[-1])
     folder.mkdir()
@@ -39,5 +41,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("--workers", type=int, default=5)
-    p.add_argument("--replies", action="store_true", help="use the new 161 split")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--ledger", action="store_true", help="use the new 162 split")
+    mode.add_argument("--replies", action="store_true", help="use the new 161 split")
     run(**vars(p.parse_args()))
