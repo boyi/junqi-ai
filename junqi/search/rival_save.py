@@ -66,14 +66,14 @@ def protected(v, known, move):
 
 
 @torch.no_grad()
-def propose(actor, model, v, old):
+def propose(actor, model, v, old, *, alarm=ALARM):
     play.p.check(v)
     if old not in v.actions:
         raise ValueError("illegal incumbent")
     if not candidate(v.board, v.quiet, old):
         return None
     losses = risks(actor, model, v, old)
-    if not losses or max(losses.values()) < ALARM:
+    if not losses or max(losses.values()) < alarm:
         return None
     target = max(losses, key=losses.get)
     source = old[0] if target == old[1] else target
