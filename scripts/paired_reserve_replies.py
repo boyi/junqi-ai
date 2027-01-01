@@ -154,7 +154,8 @@ def controls(path, offset):
             yield private_setup(g["board"], 0), g["first"], g["events"]
 
 
-def volunteered(folder, *, scored=False):
+def verified114(folder):
+    """Referee-only, on the server. Do not send the full record to a player."""
     trial = challenge114.load()[1]
     expected = (1, "94442e86097b08df", challenge114.TAG, trial.digest)
     for path in sorted(folder.glob("*.json")):
@@ -166,6 +167,11 @@ def volunteered(folder, *, scored=False):
         ):
             continue
         replay(r)
+        yield r
+
+
+def volunteered(folder, *, scored=False):
+    for r in verified114(folder):
         side = 1 - r["side"]
         own = private_setup(r["initial"], side)
         h = r["events"]
