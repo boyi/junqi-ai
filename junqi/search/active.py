@@ -132,7 +132,9 @@ class Pending:
 class Player:
     """One intervention per game, with any continuation kept in that game."""
 
-    def __init__(self, base):
+    def __init__(self, base, *, proposal=propose, accept=None):
+        self.accept = accept
+        self.proposal = proposal
         self.base = base
         self.actor = base.actor
 
@@ -153,8 +155,10 @@ class Player:
             plan = Plan(v, move, left - 1) if left > 1 else None
             return rotate(move, seat), Pending(post, True, plan)
         if state.base == State() and post == State():
-            change = propose(self.actor, v, old)
+            change = self.proposal(self.actor, v, old)
             if change:
+                if self.accept and not self.accept(v, change):
+                    return a, Pending(post, True)
                 return rotate(change.move, seat), Pending(
                     post, True, Plan(v, change.move, 2)
                 )
