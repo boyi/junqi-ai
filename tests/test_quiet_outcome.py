@@ -69,6 +69,36 @@ def test_first_milestones_do_not_use_later_moves():
     assert "two" in a and a == b
 
 
+def test_training_cutoff_matches_engine_observations_in_both_seats():
+    import random
+
+    from junqi._engine import Game, formation
+
+    b = formation(0, 10)
+    game = Game(b, 0)
+    rng = random.Random(12)
+    h, counts = [], [[], []]
+    while not game.is_terminal():
+        side = game.current_player()
+        h.append(game.step(rng.choice(game.get_legal_actions())))
+        if not game.is_terminal():
+            counts[side].append(train.mobile(game.get_observation(side)[0], 0))
+    assert game.get_rewards()[0] == 1
+    assert all(7 in row and max(row) > 7 for row in counts)
+    n, m = (sum(k <= 7 for k in row) for row in counts)
+    examples = train.examples({"board": b, "first": 0, "events": h, "score": 1})
+    assert [y for _, y in examples] == [3] * n + [0] * m
+    swapped = train.examples(
+        {
+            "board": [-x for x in b[::-1]],
+            "first": 1,
+            "events": [list(challenge119.reverse(e)) for e in h],
+            "score": 0,
+        }
+    )
+    assert swapped == examples[n:] + examples[:n]
+
+
 def test_train_and_eval_groups_are_distinct(tmp_path):
     assert games.layouts() == [816, 912, 96]
     p = tmp_path / "empty"

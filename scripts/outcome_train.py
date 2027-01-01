@@ -38,9 +38,12 @@ def examples(g):
         for t, e in enumerate(h[:-1], 1):
             m.push(e)
             other.push(reverse(e))
-            if e[0] != seat or mobile(m.board, seat) > 7:
+            if e[0] != seat:
                 continue
             board = m.board[::-1] if seat else m.board
+            # Memory holds friendly ranks as positive for both physical seats.
+            if mobile(board, 0) > 7:
+                continue
             if (
                 board != (other.board if seat else other.board[::-1])
                 or m.history != other.history
