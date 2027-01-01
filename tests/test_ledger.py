@@ -249,6 +249,27 @@ def test_retreat_rechecked_after_public_reply_in_both_seats(n, monkeypatch):
             assert player.step(*args, pending)[0] == rotate(m, args[1])
 
 
+def test_diagnostic_uses_same_zero_and_tiny_mass_rules(monkeypatch):
+    from scripts import ledger_contacts as audit
+    from scripts.ledger_stress import case as position
+
+    v, m, *_ = position(33)
+    search = SimpleNamespace(distribution=lambda *a: torch.zeros(25, 12))
+    base = SimpleNamespace(
+        actor=SimpleNamespace(search=search), base=SimpleNamespace(nets=None)
+    )
+    tiny = torch.zeros(25, 12)
+    tiny[:, 7] = 1e-19
+    monkeypatch.setattr(audit, "posterior", lambda *a: tiny)
+    b = next(worlds(v))
+    monkeypatch.setattr(
+        audit.paired_reserve, "sample", lambda *a, count, **k: [b] * count
+    )
+    _, ps = audit.risks(base, v, m)
+    assert ps[1] == ps[0] > 0
+    assert ps[2] == 1.0
+
+
 def test_diagnostic_ordering_counts_ties_and_requires_two_classes():
     from scripts.ledger_contacts import ordering
 

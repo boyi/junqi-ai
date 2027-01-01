@@ -54,9 +54,7 @@ def risks(base, v, m):
 
     def probability(weights):
         w = weights[ORIGINS.index(t)].tolist()
-        return sum(w[r - 1] for r in crash) / max(
-            1e-12, sum(w[r - 1] for r in g.known[j])
-        )
+        return reconsider.crash_risk(v.board[i], g.known[j], w)
 
     actor = base.actor
     prior = actor.search.distribution(e, v.history)
