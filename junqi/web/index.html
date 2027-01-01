@@ -782,13 +782,34 @@
       $("notice").textContent = "电脑行棋　" + coord(from) + " → " + coord(to);
       await travel(from, to, true);
     }
-    function showStep(s) {
+    let pendingStep = null;
+    function setCursor(s) {
+      $("timeline").max = s.total;
+      $("timeline").value = s.events.length;
+      $("step").value = s.events.length + 1;
+      $("position").textContent = s.events.length + " / " + s.total;
+      $("prev").disabled = !s.events.length;
+      $("next").disabled = s.events.length === s.total;
+    }
+    function finishStep() {
       stopMotion();
+      const target = pendingStep;
+      pendingStep = null;
+      if (target) render(target);
+    }
+    function showStep(s, adjacent = true) {
+      finishStep();
       const e = s.events.at(-1);
-      if (state && e && s.side === state.side && s.events.length === state.events.length + 1 &&
+      if (adjacent && state && !state.setup && e && s.side === state.side && s.events.length === state.events.length + 1 &&
           state.events.every((a, i) => a.every((x, j) => x === s.events[i][j]))) {
         const ride = travel(e[1], e[2], e[0] !== s.side);
-        if (ride) return ride.then(ok => { if (ok) render(s); });
+        if (ride) {
+          // A second click must be relative to the requested ply, even
+          // if the first piece hasn't landed yet.
+          pendingStep = s;
+          setCursor(s);
+          return ride.then(ok => { if (ok && pendingStep === s) finishStep(); });
+        }
       }
       render(s);
     }
@@ -999,12 +1020,7 @@
       $("analysis").hidden = !reviewing;
       if (duel) drawDuel(s);
       if (!reviewing && !watching) return;
-      $("timeline").max = s.total;
-      $("timeline").value = s.events.length;
-      $("step").value = s.events.length + 1;
-      $("position").textContent = s.events.length + " / " + s.total;
-      $("prev").disabled = !s.events.length;
-      $("next").disabled = s.events.length === s.total;
+      setCursor(s);
       if (watching) {
         const last = s.events.at(-1);
         $("notice").textContent = last
@@ -1198,7 +1214,7 @@
       };
     }
     function pause() {
-      stopMotion();
+      finishStep();
       clearInterval(playbackTimer);
       playbackTimer = null;
       $("pause").textContent = "播放";
@@ -1211,7 +1227,7 @@
     }
     function startPlayback() {
       if (playbackTimer) return;
-      stopMotion();
+      finishStep();
       if (state.result) displayGame(0);
       playbackTimer = setInterval(() => displayGame(state.events.length + 1), 1650);
       $("pause").textContent = "暂停";
@@ -1228,7 +1244,7 @@
     }
     async function toggleFull() {
       if (!ending || busy) return;
-      stopMotion();
+      finishStep();
       const resume = !!playbackTimer;
       if ($("full").checked && !revealed) {
         pause();
@@ -1248,9 +1264,9 @@
       if (resume && watching && !state.result) startPlayback();
     }
     const reviewCache = new Map();
-    let reviewController, seekTimer;
+    let reviewController, seekTimer, reviewSource;
     function cancelReview() {
-      stopMotion();
+      finishStep();
       clearTimeout(seekTimer);
       reviewController?.abort();
       reviewController = null;
@@ -1268,7 +1284,13 @@
         reveal: $("full").checked,
       };
       const key = JSON.stringify(data);
-      if (reviewCache.has(key)) return showStep(reviewCache.get(key));
+      const source = JSON.stringify([data.log, data.game, data.side, data.reveal, data.model]);
+      function present(frame) {
+        const sameGame = source === reviewSource;
+        reviewSource = source;
+        return showStep(frame, sameGame);
+      }
+      if (reviewCache.has(key)) return present(reviewCache.get(key));
       const controller = new AbortController();
       reviewController = controller;
       $("notice").textContent = "正在加载棋谱…";
@@ -1277,13 +1299,15 @@
         if (reviewController !== controller) return;
         if (reviewCache.size >= 48) reviewCache.delete(reviewCache.keys().next().value);
         reviewCache.set(key, s);
-        showStep(s);
+        present(s);
       } catch (error) {
         if (reviewController === controller)
           showError(error.rejected ? error.message : "加载失败，请重试。");
       }
     }
     function mode(isReview) {
+      cancelReview();
+      reviewSource = null;
       reviewing = isReview;
       for (const id of ["play", "firstBox"]) $(id).hidden = reviewing;
       for (const id of ["logs", "turns"]) $(id).hidden = !reviewing;
@@ -1292,7 +1316,6 @@
       $("modelLabel").textContent = reviewing ? "比较策略" : "电脑对手";
       $("colorLabel").textContent = reviewing ? "观察视角" : "执棋";
       $("full").checked = false;
-      cancelReview();
       if (!reviewing && token) {
         $("side").value = saved.side;
         $("model").value = saved.model;

@@ -735,3 +735,61 @@ for (const ranks of [[1, 3], [3, 1]]) {
     assert.doesNotMatch(cell(1).title, /雷/);
   });
 }
+function slowFlights(el) {
+  const w = el("board").ownerDocument.defaultView;
+  Object.defineProperty(w.document, "hidden", { value: false });
+  const flights = [];
+  w.Element.prototype.animate = function () {
+    const entry = { node: this };
+    entry.finished = new Promise(resolve => { entry.cancel = resolve; });
+    flights.push(entry);
+    return entry;
+  };
+  return flights;
+}
+
+test("step controls track the destination while a move is in flight", async (t) => {
+  const { el, respond, cell, base } = await page(t);
+  el("begin").click();
+  const events = [[0,30,35,0,-1,-1], [1,25,26,0,-1,-1], [0,35,40,0,-1,-1]];
+  await respond("begin", { ...base, setup: false, opening: base.cells, events, result: [1,"flag"] });
+  const flights = slowFlights(el);
+  el("watch").click();
+  el("next").click();
+  assert.equal(el("timeline").value, "1");
+  assert.equal(el("prev").disabled, false);
+  el("next").click();
+  assert.equal(el("timeline").value, "2");
+  assert.equal(flights.length, 2);
+  assert.equal(cell(35).textContent, "司令");
+  el("prev").click();
+  await flush();
+  assert.equal(el("timeline").value, "1");
+  assert.equal(cell(25).textContent, "？");
+  assert.equal(el("history").children.length, 1);
+  el("prev").click();
+  assert.equal(cell(30).textContent, "司令");
+});
+
+test("entering another game at ply one never animates from the live board", async (t) => {
+  const { el, respond, requests, base, begin } = await page(t);
+  await begin();
+  const flights = slowFlights(el);
+  el("step").value = 2;
+  el("review").click();
+  assert.equal(requests[0].data.ply, 1);
+  const events = [[0,30,35,0,-1,-1]];
+  const { token, ...frame } = base;
+  await respond("review", { ...frame, setup: false, choices: [], total: 3, events });
+  assert.equal(flights.length, 0);
+  el("live").click();
+  el("review").click();
+  assert.equal(requests.length, 0);
+  assert.equal(flights.length, 0);
+  el("next").click();
+  await respond("review", { ...frame, setup: false, choices: [], total: 3, events: [...events, [1,25,26,0,-1,-1]] });
+  assert.equal(flights.length, 1);
+  el("live").click();
+  await flush();
+  assert.equal(el("history").children.length, 0);
+});
