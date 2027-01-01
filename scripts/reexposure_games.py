@@ -28,6 +28,7 @@ PRESS = ("171",)
 REFLECT = ("172",)
 VALUE = ("173",)
 DISTILL = ("175",)
+CAMP = ("176",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -57,6 +58,7 @@ def jobs(group=TEST):
         REFLECT,
         VALUE,
         DISTILL,
+        CAMP,
     ):
         raise ValueError("unknown cohort")
     margin_games.layouts(
@@ -74,6 +76,7 @@ def jobs(group=TEST):
         REFLECT,
         VALUE,
         DISTILL,
+        CAMP,
     )
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
