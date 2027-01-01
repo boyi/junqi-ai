@@ -834,7 +834,17 @@ class Search:
                 return contest(self, v, result)
         return result
 
-    def _root(self, actor, v, prior, allow_rescue, revised=None, *, substitute=False):
+    def _root(
+        self,
+        actor,
+        v,
+        prior,
+        allow_rescue,
+        revised=None,
+        *,
+        substitute=False,
+        on_comparison=None,
+    ):
         raw_prior = prior
         threshold = 0.08 * max(prior)
         if not self.guarded and sum(p >= threshold for p in prior) < 2:
@@ -917,6 +927,7 @@ class Search:
                 v, result, evidence, pred, guard, breaches,
                 conditional=self.conditional, blockade=self.blockade,
             )
+        before = None
         if self.verify:
             from junqi.search.safety import correct
 
@@ -925,6 +936,8 @@ class Search:
             if self.advantage and allow_rescue:
                 from junqi.search.advantage import reconsider as compare_returns
 
+                if on_comparison is not None:
+                    before = tuple(result)
                 result = compare_returns(
                     actor, v, evidence, pred, guard, result, self.advantage,
                     keep_capture=self.keep_capture,
@@ -948,7 +961,17 @@ class Search:
             if self.outcome is not None:
                 from junqi.search.horizon import reconsider as compare_outcomes
 
-                result = compare_outcomes(actor, v, evidence, guard, pred, rows, result, alternative)
+                ranked = result
+                result = compare_outcomes(
+                    actor, v, evidence, guard, pred, rows, result, alternative
+                )
+                # A local observer can inspect this same pair without changing the
+                # actor or patching a module shared with the opponent. Exclude
+                # revised posteriors and their separate alternative proposals.
+                if before is not None and rows is pred and not substitute:
+                    on_comparison(
+                        evidence, pred, guard, before, tuple(ranked), tuple(result)
+                    )
                 if self.contact is not None and rows is pred:
                     from junqi.search.contact import reconsider as check_contact
 
