@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 // Empty-board distances for non-engineers. Unlike row distance these also
-// prioritize moving sideways onto a railway. Never use them to prune moves.
-static DISTANCE: LazyLock<[[u8; 60]; 2]> = LazyLock::new(|| {
+// prioritize moving sideways onto a railway. Here they only order moves.
+// The single-officer model in column also requires a timely flag approach.
+pub(super) static DISTANCE: LazyLock<[[u8; 60]; 2]> = LazyLock::new(|| {
     [56, 58].map(|goal| {
         let mut dist = [u8::MAX; 60];
         dist[goal] = 0;

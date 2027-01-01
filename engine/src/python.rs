@@ -241,6 +241,21 @@ fn rail_breach(
 }
 
 #[pyfunction]
+fn column_race(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    actions: Vec<Action>,
+    source: usize,
+    depth: usize,
+    hold: bool,
+    fuel: usize,
+) -> PyResult<Vec<bool>> {
+    forcing::defence::column::race(board, ranks, quiet, actions, source, depth, hold, fuel)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn approach_losses(
     board: Board,
     ranks: [u16; 60],
@@ -425,6 +440,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(interceptions, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
     m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
+    m.add_function(wrap_pyfunction!(column_race, m)?)?;
     m.add_function(wrap_pyfunction!(approach_losses, m)?)?;
     m.add_function(wrap_pyfunction!(extended_defence, m)?)?;
     m.add_function(wrap_pyfunction!(joint_defence, m)?)?;
