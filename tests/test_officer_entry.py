@@ -126,3 +126,22 @@ def test_swap_stress_cases_change_exactly_two_pieces():
         assert a[:3] == b[:3] and (a[3], b[3]) == (2, 1)
         assert sorted(a[4]) == sorted(b[4])
         assert sum(i != j for i, j in zip(a[4], b[4], strict=True)) == 2
+
+
+def test_refuse_attack_when_opponent_can_take_our_flag_first():
+    own, h, _, attack = root(5)
+    assert h[-1][:4] == [1, 26, 51, 1]
+    for seat in (0, 1):
+        v = reconstruct(
+            own[::-1] if seat else own,
+            seat,
+            h[0][0] ^ seat,
+            list(map(reverse, h)) if seat else h,
+        )
+        # The general at B1 could reach A1, but K2 can already take L2.
+        assert entry_follow.inspect(v, attack) is None
+        # Even if the proposer omitted that threat, the independent replay
+        # must stop at the rival flag capture before considering our reply.
+        invalid = entry_follow.Threat(v, attack, (0, 5, 0, 1, -1, -1), False, {})
+        with pytest.raises(ValueError, match="enemy can take our flag"):
+            entry_audit.verify(invalid)
