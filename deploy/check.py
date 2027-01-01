@@ -26,7 +26,8 @@ def check(host, port, expect=None):
 
     assert request("GET", "/junqi")[0] == 301
     status, page = request("GET", "/junqi/")
-    assert status == 200 and b'fetch("./api"' in page and "双人暗棋".encode() in page
+    assert status == 200 and "双人暗棋".encode() in page
+    assert b'fetch("./api"' in page or (b'fetch(endpoint,' in page and b': "./api"' in page)
     assert request("POST", "/junqi/api", {"op": "catalog"}, "https://invalid.example")[0] == 403
     catalog = api("catalog")
     assert "TACTIC-001" in catalog["models"]

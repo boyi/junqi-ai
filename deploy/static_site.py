@@ -7,6 +7,79 @@ from http.client import HTTPConnection, HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 
+def backend_request(port, body):
+    """One short-lived loopback request. Do not forward cookies or caller URLs."""
+    backend = HTTPConnection("127.0.0.1", port, timeout=15)
+    try:
+        backend.request("POST", "/api", body, {"Content-Type": "application/json"})
+        response = backend.getresponse()
+        return response.status, response.read()
+    finally:
+        backend.close()
+
+
+def setup_swaps(cells, side, formation):
+    # Restore older frozen engines via their normal, validated swap operation.
+    # Place flags first, then mines, then bombs: displacing a less restricted
+    # piece into the donor's square cannot violate a placement restriction.
+    if type(side) is not int or side not in (0, 1) or len(cells) != 60:
+        raise ValueError("bad side")
+    if (
+        not isinstance(formation, list)
+        or len(formation) != 30
+        or any(type(x) is not int for x in formation)
+    ):
+        raise ValueError("bad layout")
+    positions = list(range(29, -1, -1) if side else range(30, 60))
+    own = [cells[i] for i in positions]
+    if sorted(formation) != sorted(own):
+        raise ValueError("bad pieces")
+    for i, r in enumerate(formation):
+        if (
+            (r == 0) != (own[i] == 0)
+            or (r == 12 and i not in (26, 28))
+            or (r == 11 and i < 20)
+            or (r == 10 and i < 5)
+        ):
+            raise ValueError("bad placement")
+    swaps = []
+    for i in sorted(range(30), key=formation.__getitem__, reverse=True):
+        r = formation[i]
+        if own[i] != r:
+            j = next(k for k, x in enumerate(own) if x == r and formation[k] != x)
+            own[i], own[j] = own[j], own[i]
+            swaps.append((positions[i], positions[j]))
+    return swaps
+
+
+def forward(port, body):
+    status, payload = backend_request(port, body)
+    req = json.loads(body)
+    if status != 200 or req.get("op") != "new" or "formation" not in req:
+        return status, payload
+    # Never use a submitted token. A partially restored setup must not be
+    # presented as ready for play, and this path cannot begin or enrol it.
+    state = json.loads(payload)
+    if not state.get("setup") or state.get("side") != req.get("side"):
+        raise ValueError("not a new game")
+    token = state["token"]
+    args = state["side"], req["formation"]
+    for action in setup_swaps(state["cells"], *args):
+        update = json.dumps({"op": "swap", "token": token, "action": action}).encode()
+        status, payload = backend_request(port, update)
+        if status != 200:
+            return status, payload
+    final = json.loads(payload)
+    if (
+        final.get("token") != token
+        or not final.get("setup")
+        or final["side"] != args[0]
+        or setup_swaps(final["cells"], *args)
+    ):
+        raise ValueError("different layout")
+    return status, payload
+
+
 class GameSite(SimpleHTTPRequestHandler):
     # Keep the browser connection warm across moves. The single-threaded
     # inference server still gets a short-lived loopback connection per POST.
@@ -67,17 +140,16 @@ class GameSite(SimpleHTTPRequestHandler):
         except (ValueError, TimeoutError, RecursionError):
             return self.send_error(400)
 
-        # Never forward a client-supplied URL, cookies, or credentials.
-        backend = HTTPConnection("127.0.0.1", backend_port, timeout=15)
         try:
-            backend.request("POST", "/api", body, {"Content-Type": "application/json"})
-            response = backend.getresponse()
-            payload = response.read()
-        except (OSError, HTTPException):
+            status, payload = forward(backend_port, body)
+        except (OSError, HTTPException, KeyError, TypeError):
             return self.send_error(502)
-        finally:
-            backend.close()
-        self.send_response(response.status)
+        except ValueError:
+            status, payload = (
+                400,
+                json.dumps({"error": "布阵无效，请重新布阵。"}).encode(),
+            )
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")

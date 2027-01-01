@@ -165,6 +165,13 @@
       color: #dbbf89;
       font-size: clamp(12px, 2.1vh, 19px);
     }
+    .cell.clue {
+      color: #ffe4a9;
+      font: 700 clamp(11px, min(1.9vh, 3.35vw), 16px) system-ui, sans-serif;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+    .cell.clue.moved:after { right: 6%; bottom: 9%; width: 4px; height: 4px; }
     .moved:after {
       content: "";
       position: absolute;
@@ -431,7 +438,7 @@
     <div id="mobileStudy" hidden></div>
     <section id="field">
       <div id="board"></div>
-      <div id="notice" role="status">金点表示该暗子移动过。点击暗子可查看可能的身份。</div>
+      <div id="notice" role="status">金点表示移动过，＋表示至少该军阶。点击暗子查看可能身份。</div>
     </section>
     <aside>
       <section id="duelPanel" hidden aria-label="两局换边挑战">
@@ -599,6 +606,80 @@
         marks +
         '<text x="158" y="372" letter-spacing="5">山 界</text><text x="342" y="372" letter-spacing="5">山 界</text></g></svg>';
     }
+    // Track survivors by their path, never by their actual hidden rank. In
+    // local replays use only the prefix: future bouts must not change a label.
+    function marks(s) {
+      const wins = Array(60).fill(0);
+      // Only track our own ranks, never the revealed enemy opening.
+      const opening = s.opening || (reviewing ? null : liveOpening);
+      const known = opening?.map(x => Math.max(0, x));
+      for (const [p, i, j, r] of s.events) {
+        const away = p !== s.side;
+        const removed = known?.[away ? j : i] || 0;
+        let badge = r === 2 ? wins[j] : r === 3 ? 0 : wins[i];
+        if ((away && r === 1) || (!away && r === 2)) {
+          // A surviving attacker that removed a mine is an engineer.
+          const floor = removed === 11 ? 1 : removed + 1;
+          badge = Math.max(badge, floor);
+        }
+        wins[i] = 0;
+        wins[j] = badge;
+        if (known) {
+          if (r !== 2) known[j] = r === 3 ? 0 : known[i];
+          known[i] = 0;
+        }
+      }
+      return wins;
+    }
+    function face(s, i, floor) {
+      if (!floor) return ["？", "暗子"];
+      const options = s.beliefs?.[i];
+      // A stationary defender might be a mine. A bomb never survives a fight.
+      const rear = (s.side ? 59 - i : i) < 10;
+      const mine = options ? options.includes(11) : rear && !s.moved[i] && floor > 2;
+      const ranks = options?.filter(k => k <= 9);
+      const low = ranks?.[0] ?? floor;
+      if ((ranks && !ranks.length) || low > 9) return ["地雷", "地雷"];
+      if (mine) return [names[low][0] + "+或雷", "至少" + names[low] + "，也可能是地雷"];
+      const exact = ranks ? ranks.length === 1 : low === 1 || low === 9;
+      return exact ? [names[low], names[low]] : [names[low] + "+", "至少" + names[low]];
+    }
+
+    const layoutKey = "junqi-formation-v1";
+    function validLayout(ranks) {
+      if (!Array.isArray(ranks) || ranks.length !== 30) return false;
+      const counts = [5,3,3,3,2,2,2,2,1,1,2,3,1];
+      return ranks.every((r, k) => Number.isInteger(r) && r >= 0 && r <= 12 &&
+        --counts[r] >= 0 && (r === 0) === terrain.includes(k + 30) &&
+        (r !== 12 || bases.includes(k + 30)) && (r !== 11 || k >= 20) && (r !== 10 || k >= 5));
+    }
+    function previousLayout() {
+      try {
+        const ranks = JSON.parse(localStorage.getItem(layoutKey));
+        if (validLayout(ranks)) return ranks;
+      } catch {} // Private mode can block storage. Keep the in-tab copy.
+      return null;
+    }
+    let lastLayout = previousLayout();
+    function layoutOf(s) {
+      return s.side ? s.cells.slice(0, 30).reverse() : s.cells.slice(30);
+    }
+    function remember(s) {
+      const ranks = layoutOf(s);
+      if (!validLayout(ranks)) return;
+      lastLayout = ranks;
+      try { localStorage.setItem(layoutKey, JSON.stringify(ranks)); } catch {}
+    }
+
+    function winner(s) {
+      return s.result[1] === "blocked" ? 1 - s.turn : s.result[0];
+    }
+    function outcome(s) {
+      const win = winner(s);
+      if (s.result[1] === "blocked") return colors[1 - win] + "困毙，" + colors[win] + "获胜";
+      return win === 2 ? "和棋" : colors[win] + "获胜";
+    }
+
     function board(s = state, preview = null) {
       const side = s.side;
       // The map and click handlers survive selection changes and moves.
@@ -619,6 +700,7 @@
       if (selected != null) {
         for (const [a, z] of s.legal) if (a === selected) targets.add(z);
       }
+      const clues = marks(s);
       const last = preview || s.events.at(-1)?.slice(1, 3);
       s.cells.forEach((piece, i) => {
         const b = buttons[i],
@@ -626,18 +708,82 @@
         let cls = "cell";
         if (piece) cls += rank === 13 ? " hidden" : piece > 0 !== !!side ? " red" : " black";
         if (rank === 13 && s.moved[i]) cls += " moved";
+        if (rank === 13 && clues[i]) cls += " clue";
         if (selected === i) cls += " selected";
         if (targets.has(i)) cls += " target";
         if (last?.includes(i)) cls += preview ? " pending" : " last";
         if (preview?.[1] === i && state.cells[i] < 0) cls += " clash";
         if (b.className !== cls) b.className = cls;
-        const title = coord(i) + " " + names[rank];
+        const [label, detail] = rank === 13 ? face(s, i, clues[i]) : [piece ? names[rank] : "", names[rank]];
+        const title = coord(i) + " " + detail;
         if (b.title !== title) {
-          b.textContent = rank === 13 ? "軍" : piece ? names[rank] : "";
+          b.textContent = label;
           b.title = title;
           b.setAttribute("aria-label", title);
         }
       });
+    }
+    let motion = null, liveOpening = null;
+    function stopMotion() {
+      motion?.cancel();
+      motion = null;
+    }
+    function canAnimate() {
+      return typeof buttons[0]?.animate === "function" &&
+        !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches && !document.hidden;
+    }
+    function travel(from, to, byComputer) {
+      if (!canAnimate()) return null;
+      stopMotion();
+      const a = buttons[from], b = buttons[to];
+      a.classList.remove("selected");
+      const distance = Math.hypot(X(from) - X(to), Y(from) - Y(to));
+      const pose = (node, scale) => ({
+        left: node.style.left, top: node.style.top, zIndex: 4,
+        transform: "translate(-50%, -50%) scale(" + scale + ")",
+      });
+      const run = motion = a.animate([
+        pose(a, 1),
+        { transform: "translate(-50%, -50%) scale(1.13)", zIndex: 4, offset: 0.46 },
+        { ...pose(b, 1.06), offset: 0.88 },
+        pose(b, 1),
+      ], {
+        duration: (byComputer ? 630 : 470) + Math.min(280, distance * .58),
+        easing: "cubic-bezier(.34, 0, .22, 1)", fill: "forwards",
+      });
+      return run.finished.then(() => {
+        if (motion !== run) return false;
+        stopMotion();
+        return true;
+      }, () => false);
+    }
+    async function opponentReply(s, op) {
+      if (!canAnimate() || !liveOpening || !["begin", "move"].includes(op)) return;
+      const n = state.events.length + Number(op === "move");
+      if (s.events.length !== n + 1 || s.events[n][0] === s.side) return;
+      // Render the position *after* our combat and before the reply. Never
+      // draw a piece that died on the first half of a two-ply response.
+      const middle = replayFrame({ ...s, opening: liveOpening }, n);
+      board(middle);
+      renderHistory(middle.events);
+      $("counter").textContent = "已走 " + n + " 手";
+      $("title").textContent = colors[1 - s.side] + "行棋";
+      const result = middle.events.at(-1)?.[3] || 0;
+      $("notice").textContent = ["电脑准备行棋", "你的棋子进攻获胜", "你的棋子进攻阵亡", "双方同灭"][result];
+      await new Promise(resolve => setTimeout(resolve, result ? 520 : 260));
+      const [, from, to] = s.events[n];
+      $("notice").textContent = "电脑行棋　" + coord(from) + " → " + coord(to);
+      await travel(from, to, true);
+    }
+    function showStep(s) {
+      stopMotion();
+      const e = s.events.at(-1);
+      if (state && e && s.side === state.side && s.events.length === state.events.length + 1 &&
+          state.events.every((a, i) => a.every((x, j) => x === s.events[i][j]))) {
+        const ride = travel(e[1], e[2], e[0] !== s.side);
+        if (ride) return ride.then(ok => { if (ok) render(s); });
+      }
+      render(s);
     }
     function previewAction([from, to]) {
       // Never modify the last confirmed board or guess a battle's outcome.
@@ -736,7 +882,7 @@
     const duel = is140 || is119 || is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
     let gameOne = null;
     let optedIn = false;
-    const pointsFor = (s) => s.result[0] === 2 ? 0.5 : Number(s.result[0] === s.side);
+    const pointsFor = (s) => winner(s) === 2 ? 0.5 : Number(winner(s) === s.side);
     function placeDuel() {
       const panel = $("duelPanel");
       const before = window.innerWidth <= 780 ? $("field") : $("title").parentElement;
@@ -752,9 +898,11 @@
       $("duelRound").textContent = done ? "两局结束" : gameOne === null ? "第一局" : "第二局";
       $("points").textContent = pts + " 比 " + (total - pts);
       const seat = colors[live.side] + " · " + (live.side === +liveOptions.first ? "你先手" : "电脑先手");
-      const detail = s.setup ? (gameOne === null ? "下一局换边换先手" : "已换边，双方重新布阵")
-        : done ? (pts > 1 ? "你赢得挑战" : pts < 1 ? "电脑赢得挑战" : "双方战平")
-        : final ? "下一局换边换先手" : "和棋各得半分";
+      const detail = s.setup ? (gameOne === null ? "下一局换边换先手" : "已换边，可微调布阵")
+        : final ? "本局" + outcome(live) + " · " + (done
+          ? (pts > 1 ? "两局你获胜" : pts < 1 ? "两局电脑获胜" : "两局总分持平")
+          : "下一局换边换先手")
+        : "对局中";
       $("duelSeat").textContent = seat + "　" + detail;
       $("duelEntry").hidden = !s.setup || needsSync;
       $("new").hidden = final;
@@ -801,9 +949,7 @@
       token = s.token || token;
       board();
       $("title").textContent = s.result
-        ? s.result[0] == 2
-          ? "和棋"
-          : colors[s.result[0]] + "获胜"
+        ? outcome(s)
         : s.setup
         ? "秘密布阵"
         : colors[s.turn] + "行棋";
@@ -827,12 +973,12 @@
       }
       $("watch").hidden = reviewing || watching || !s.result || !s.opening;
       $("rematch").hidden = reviewing || watching || !s.result || (!duel && !challenges.includes(opponent));
-      $("new").textContent = s.setup ? "重新布阵" : "新对局";
+      $("new").textContent = s.setup ? "随机重排" : "新对局";
       $("fullBox").hidden = !(reviewing || watching || s.result);
       $("hint").textContent = s.result
-        ? { quiet: "连续 70 手无交战", blocked: "对方无棋可走", flag: "军旗被夺" }[s.result[1]]
+        ? { quiet: "连续 70 手无交战", blocked: colors[s.turn] + "无合法走法，判负", flag: "军旗被夺" }[s.result[1]]
         : s.setup
-        ? "依次点击两枚己子交换位置，确认后开始对局。"
+        ? "点击两枚己子交换位置。本浏览器会记住己方布阵，下局可继续微调。"
         : watching
         ? "拖动进度条或点击上一步、下一步，逐手查看棋局。"
         : reviewing
@@ -840,7 +986,7 @@
         : "点击己子，再点击绿色边框内的目标位置。";
       $("notice").textContent = s.record_error
         ? "本局未能记录，仍可正常对局和回看。"
-        : "金点表示该暗子移动过。点击暗子可查看可能的身份。";
+        : "金点表示移动过，＋表示至少该军阶。点击暗子查看可能身份。";
       $("quiet").textContent = "无交战 " + s.quiet + " / 70 手";
       renderHistory(s.events);
       $("analysis").hidden = !reviewing;
@@ -928,21 +1074,37 @@
     let liveOptions;
     function confirmGame(s) {
       needsSync = false;
+      if (s.setup) {
+        liveOpening = s.cells.slice();
+        remember(s);
+      }
       ending = s.result ? s : null;
       revealed = null;
       liveOptions = { side: $("side").value, first: $("first").value, model: $("model").value };
       render(s);
     }
-    async function request(op, extra = {}) {
+    async function request(op, extra = {}, shuffle = false) {
       if (busy || reviewing || watching) return;
       setBusy(true);
       const write = ["swap", "move", "begin"].includes(op);
+      const formation = op === "new" && !shuffle ? lastLayout : null;
       if (op === "new") {
         $("full").checked = false;
         $("volunteer").checked = false;
         $("notice").textContent = "正在布阵…";
       }
-      if (extra.action) previewAction(extra.action);
+      let flight;
+      if (extra.action) {
+        const [from, to] = extra.action;
+        if (op === "move") {
+          $("notice").textContent = "正在行棋　" + coord(from) + " → " + coord(to);
+          selected = null;
+          board();
+          flight = travel(from, to, false);
+        }
+        if (flight) flight = flight.then(ok => { if (ok) previewAction(extra.action); });
+        else previewAction(extra.action);
+      }
       if (op === "begin") $("notice").textContent = "正在开局…";
       try {
         const s = await api({
@@ -951,14 +1113,21 @@
           side: +$("side").value,
           first: +$("first").value,
           model: $("model").value,
+          ...(formation ? { formation } : {}),
           ...extra,
         });
+        if (flight) await flight;
+        if (formation && layoutOf(s).some((rank, i) => rank !== formation[i])) {
+          throw Object.assign(new Error("未能恢复上次布阵，请刷新重试。"), { rejected: true });
+        }
+        await opponentReply(s, op);
         if (duel && op === "new") {
           if (ending) gameOne = gameOne === null ? pointsFor(ending) : null;
           optedIn = false;
         }
         confirmGame(s);
       } catch (error) {
+        stopMotion();
         // A timeout can occur after the server has made both moves. Read
         // the game back instead of sending the same move or swap twice.
         if (write && !error.rejected) {
@@ -1014,12 +1183,14 @@
         quiet,
         total,
         side: game.side,
+        opening: game.opening,
         beliefs: {},
         turn: game.events[ply]?.[0] ?? game.turn,
         result: ply === total ? game.result : null,
       };
     }
     function pause() {
+      stopMotion();
       clearInterval(playbackTimer);
       playbackTimer = null;
       $("pause").textContent = "播放";
@@ -1028,12 +1199,13 @@
       const game = $("full").checked && revealed ? revealed : ending;
       if (!watching) return render(game);
       if (ply >= game.events.length) pause();
-      render(replayFrame(game, ply));
+      showStep(replayFrame(game, ply));
     }
     function startPlayback() {
       if (playbackTimer) return;
+      stopMotion();
       if (state.result) displayGame(0);
-      playbackTimer = setInterval(() => displayGame(state.events.length + 1), 1100);
+      playbackTimer = setInterval(() => displayGame(state.events.length + 1), 1650);
       $("pause").textContent = "暂停";
     }
     function watch(active) {
@@ -1048,6 +1220,7 @@
     }
     async function toggleFull() {
       if (!ending || busy) return;
+      stopMotion();
       const resume = !!playbackTimer;
       if ($("full").checked && !revealed) {
         pause();
@@ -1069,6 +1242,7 @@
     const reviewCache = new Map();
     let reviewController, seekTimer;
     function cancelReview() {
+      stopMotion();
       clearTimeout(seekTimer);
       reviewController?.abort();
       reviewController = null;
@@ -1086,7 +1260,7 @@
         reveal: $("full").checked,
       };
       const key = JSON.stringify(data);
-      if (reviewCache.has(key)) return render(reviewCache.get(key));
+      if (reviewCache.has(key)) return showStep(reviewCache.get(key));
       const controller = new AbortController();
       reviewController = controller;
       $("notice").textContent = "正在加载棋谱…";
@@ -1095,7 +1269,7 @@
         if (reviewController !== controller) return;
         if (reviewCache.size >= 48) reviewCache.delete(reviewCache.keys().next().value);
         reviewCache.set(key, s);
-        render(s);
+        showStep(s);
       } catch (error) {
         if (reviewController === controller)
           showError(error.rejected ? error.message : "加载失败，请重试。");
@@ -1134,7 +1308,7 @@
     $("new").onclick = () => {
       if (duel && (needsSync || (state && !state.setup)) &&
           !window.confirm("要放弃本局并重新布阵吗？已参加评估的开局会计为未完成。")) return;
-      return request("new");
+      return request("new", {}, !!state?.setup);
     };
     $("rematch").onclick = () => {
       if (!ending || busy || reviewing || watching) return;
