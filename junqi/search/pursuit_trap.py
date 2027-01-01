@@ -60,7 +60,7 @@ def burden(v, g, a):
 
 
 @torch.no_grad()
-def prevent(actor, v, m, *, anticipate=False):
+def prevent(actor, v, m, *, anticipate=False, select=None):
     if not margin.eligible(v, m, whole=True):
         return
     e = Evidence(v.history)
@@ -88,10 +88,7 @@ def prevent(actor, v, m, *, anticipate=False):
             costs = {a: burden(v, g, a) for a in safe}
             best = min(costs.values())
             safe = {a for a, cost in costs.items() if cost == best}
-        return max(
-            (a for a in candidates if a in safe),
-            key=lambda a: prior[v.actions.index(a)],
-        )
+        return proven_rescue.choose(v, g, m, candidates, safe, prior, select)
 
 
 class Player(proven_rescue.Player):
