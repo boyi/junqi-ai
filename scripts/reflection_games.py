@@ -89,11 +89,18 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("output", type=Path)
     p.add_argument("--workers", type=int, default=3)
-    p.add_argument("--value", action="store_true")
+    cohort = p.add_mutually_exclusive_group()
+    cohort.add_argument(
+        "--value", dest="group", action="store_const", const=games.VALUE
+    )
+    cohort.add_argument(
+        "--distill", dest="group", action="store_const", const=games.DISTILL
+    )
+    p.set_defaults(group=games.REFLECT)
     args = p.parse_args()
     games.write(
         args.output,
         args.workers,
         run,
-        jobs(games.VALUE if args.value else games.REFLECT),
+        jobs(args.group),
     )
