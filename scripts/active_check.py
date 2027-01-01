@@ -39,7 +39,7 @@ def covered(s, move):
     return True
 
 
-def certify(s, move, depth):
+def certify(s, move, depth, *, extra=True):
     """Check all public outcomes. Return branch counts or None on failure."""
     counts = Counter()
     for _, q in ck.advance(s, move):
@@ -58,12 +58,12 @@ def certify(s, move, depth):
                     return None
                 counts[depth] += 1
                 if depth == 1:
-                    if not any(covered(r, b) for b in actions):
+                    if extra and not any(covered(r, b) for b in actions):
                         return None
                 else:
                     actions.sort(key=lambda b: (b[1] != a[1], r.board[b[1]] != 0))
                     for b in actions:
-                        children = certify(r, b, depth - 1)
+                        children = certify(r, b, depth - 1, extra=extra)
                         if children is not None:
                             counts.update(children)
                             break
