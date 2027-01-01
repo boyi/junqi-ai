@@ -456,3 +456,49 @@ def test_123_filter_matches_the_destination_even_with_origin_indexed_counters(
         interpose.pursuit, "screen", lambda v, m, options, **kwargs: set(options)
     )
     assert interpose.shelter(v, tuple(x["old"]), g) == {safe}
+
+
+def test_trial_does_not_log_a_retry_cancelled_by_a_new_base_plan(monkeypatch):
+    _, f, h, w, v, m = case()
+    t = len(w.root.history)
+    b = army(v, 42)
+    g = {
+        "board": b,
+        "first": f,
+        "group": "169",
+        "game": 1,
+        "side": 0,
+        "score": 0,
+        "events": h,
+    }
+    q = front_cover.Offer(w.attack, w.played, 0.7)
+    item = {
+        "t": t,
+        "old": w.attack,
+        "new": w.played,
+        "risk": q.risk,
+        "retreat": {"strike": 1},
+    }
+    monkeypatch.setattr(regroup_trial.riposte_report, "compare", lambda *_: (1, item))
+    monkeypatch.setattr(regroup_trial, "trace", lambda *_: {"ply": len(h)})
+    monkeypatch.setattr(regroup_trial, "verify", lambda *_: None)
+    monkeypatch.setattr(front_cover, "offer", lambda *_: q)
+
+    def cancelled(*args):
+        raise AssertionError("assessed a cancelled watch")
+
+    monkeypatch.setattr(regroup, "assess", cancelled)
+    base = fake(m)
+
+    def step(own, seat, first, events, state):
+        k = len(events)
+        if k == len(h):
+            return m, advance140.State(warned=True)
+        return (w.attack if k == t else tuple(h[k][1:3])), advance140.State()
+
+    base.step = step
+    monkeypatch.setattr(regroup_trial.games.ev.web, "player", base, raising=False)
+    r = {"suffix": h[t:] + [[0, *m, 1, -1, -1]]}
+    out = regroup_trial.run((g, r), model=None, mode="camp")
+    assert out["once"] == out["follow"] == 1 and out["strike"]
+    assert not {"retry", "still", "later", "second"} & out.keys()

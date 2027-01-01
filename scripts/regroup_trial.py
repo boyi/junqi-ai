@@ -9,7 +9,7 @@ import torch
 from junqi._engine import Game
 
 from junqi.envs.game import private_setup, reconstruct
-from junqi.search import front_cover, regroup
+from junqi.search import advance140, front_cover, regroup
 from junqi.search.evidence import Evidence
 from scripts import cost_trial, handoff_trial, riposte_audit, riposte_report
 from scripts import reexposure_games as games
@@ -106,7 +106,8 @@ def run(job, *, model, mode):
         u = reconstruct(own, 0, f, h[:k])
         due = state.watch.due(u)
         a, post = bot.step(own, 0, f, h[:k], state)
-        if old == due:
+        # The public retry still counts as a strike when 140 takes over.
+        if old == due and post.base == advance140.State():
             verify(bot, u, f, h[:k], state, (a, post))
             z = regroup.assess(base, model, state.watch, u, old)
             row.update(retry=k, still=sorted(z.still), later=z.risk)
