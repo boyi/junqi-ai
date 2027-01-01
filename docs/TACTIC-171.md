@@ -77,6 +77,16 @@
 
 171 最终 241 胜 35 和 236 负，得分率相对 140 高 0.49 个百分点，区间 −0.78 至 +1.76。第 233、236 局共用同一套己阵。170 第 11 局的前两排与它完全相同，都是军长、工兵、师长、工兵、司令，后面两翼放炸弹，中间放排长。该局同样先走司令 G5 → H4，再调炸弹 H5 → G5，对方没兑，炸弹后来主动兑掉 F5 排长。取消调动却从胜变负。按己方视角逐格比较，这两排在 170、171 各 192 套半阵中各出现一次，在四批拟合数据中从未出现。
 
+## 同一前排换到另一侧
+
+在 167 至 169 计入左右镜像后，还能找到两套前两排相同的阵。在 170、171，分别有 19、11 套半阵的前两排与拟合池相同或互为镜像。两次检查都用上的五个改着全部来自这些重复前排。171 的 512 个角色中，前两排与拟合池重复的 36 个角色在第一次检查下相对 140 多 1.5 分，其余 476 个少 0.5 分。分组来自赛后观察。
+
+[左右翻转诊断](../scripts/press_mirror.py)固定第 233 局前两排及其镜像。上述四套己阵各取原有的两种敌阵和两种先手，共 16 个对照。将两军一起左右翻转，保持先手和棋手不变。每一手只给各自的私有初阵、已经共同走出的公开历史和自己的计划。将镜像走法映回原坐标，找 140 第一次选出不同动作的位置。这个变换保留双方执方，与先前核对物理座位的 180 度旋转不同。
+
+- 10 个在第一手分叉，其余 6 个在第 2 至 10 手分叉。这 16 个决策中，直接用网络选概率最高的动作，14 个首选相同。单独重跑搜索所得首选和实际分叉走法逐一吻合。
+- 对每对局面，先将网络给对应动作的概率取算术平均，再把同一分布按各自合法动作顺序交给搜索。16 个位置仍然全部分叉。167b 第 169、171 局的第四手，网络都首选 G1 → F1。搜索在原阵选 H5 → E5，在镜像阵映回后选 G3 → F3，统一根节点概率后差异仍在。
+- 仅统一根节点的分布不足以消除这些差异。尚未控制抽到的相容敌阵、树内决策或相同分数时的顺序。这里按一种前排筛选，并在首次分叉处比较，不能由此估计所有局面分叉的比例或哪一侧更强。镜像对局不计入独立样本。
+
 下一轮优先测试在同一前排下更换后排和对手，分别估计对方会不会立即回兑、延后后威胁有没有解除。将相似前排放进同一组做留出检验，避免在一个阵型上反复调条件。
 
 ## 真人证据
@@ -114,6 +124,7 @@ for n in fit check test; do
     python -m scripts.press_verify "$n" "$d/$n-played" "$policy" "$d/model" "$trial" "$x" "${paths[@]}"
   fi
 done
+python -m scripts.press_mirror "$D167/base" "$D167/extra" "$D168/base" "$D169/base" "$D170/base" "$d/base"
 python - "$D167/base" "$D167/extra" "$D168/base" "$D169/base" "$D170/base" "$d/base" <<'PY'
 from pathlib import Path
 import json,sys
@@ -126,6 +137,27 @@ for path in sys.argv[1:]:
     print([key for key,a in own.items() if a[:10]==(8,1,7,1,9,10,0,2,0,10)])
     if data[0]["group"]=="171":
         assert own[233,1]==own[236,1]
+PY
+python - "$d" "$D167/base" "$D167/extra" "$D168/base" "$D169/base" "$D170/base" "$d/base" <<'PY'
+import json,sys
+from pathlib import Path
+from scripts.press_mirror import flip
+from scripts.press_games import controls
+from scripts.cost_trial import KEYS
+def rows(split, paths):
+    with (Path(sys.argv[1]) / (split+"-retry")).open() as f:
+        for g,r in zip(controls(list(map(Path, paths)), split), map(json.loads, f), strict=True):
+            assert [g[k] for k in KEYS] == r["key"]
+            a = tuple(g["board"][30:])
+            yield a, min(a[:10],flip(a[:10])), r
+past = {t for _,t,_ in rows("fit", sys.argv[2:6])}
+for split, path in zip(("check","test"),sys.argv[6:],strict=True):
+    data = list(rows(split,[path]))
+    for seen in (True,False):
+        take = [(a,r) for a,t,r in data if (t in past) == seen]
+        print(split,seen,len({a for a,r in take}),len(take),
+              sum(r.get("guard",r["base"])-r["base"] for _,r in take),
+              sum("retry" in r for _,r in take))
 PY
 if [[ -n "${VOLUNTEERS114:-}" ]]; then
   python -m scripts.press_shadow "$VOLUNTEERS114" "$policy" "$d/model"

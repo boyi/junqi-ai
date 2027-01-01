@@ -12,6 +12,7 @@ from scripts import (
     press_audit,
     press_fit,
     press_games,
+    press_mirror,
     press_probe,
     press_shadow,
     press_verify,
@@ -316,8 +317,8 @@ def test_only_the_named_control_schedule_can_be_consumed(monkeypatch):
         list(press_games.controls(["short"], "fit"))
 
 
-@pytest.mark.parametrize("exposed", [True, False])
-def test_233_recheck_the_bomb_when_the_commander_has_vacated_g5(monkeypatch, exposed):
+@pytest.mark.parametrize("mode", ["exposed", "safe", "decline"])
+def test_233_recheck_the_bomb_when_the_commander_has_vacated_g5(monkeypatch, mode):
     own, v, h, m, a = press_probe.position("171-233")
     root = reconstruct(own, 0, 1, h[:1])
     watch = regroup.Watch(root, m, (34, 38))
@@ -325,9 +326,13 @@ def test_233_recheck_the_bomb_when_the_commander_has_vacated_g5(monkeypatch, exp
     assert watch.due(v) == (30, 25)
     assert v.board[39] == 10 and a == (39, 34)
     assert tempo_cover.hazards(v, a) == {29}
-    # Isolate the two outcomes of the original planner's second choice.
     choice = a
-    if not exposed:
+    if mode == "decline":
+        choice = None
+        monkeypatch.setattr(
+            tempo_cover, "hazards", lambda *args: pytest.fail("no move to check")
+        )
+    elif mode == "safe":
         choice = next(
             x
             for x in v.actions
@@ -339,9 +344,49 @@ def test_233_recheck_the_bomb_when_the_commander_has_vacated_g5(monkeypatch, exp
     base = fake(m)
     for seed in range(5):
         for args in unchanged(v, army(v, seed), 1, h):
-            expected = rotate(m if exposed else choice, args[1])
+            expected = rotate(choice if mode == "safe" else m, args[1])
             assert tempo_cover.Player(base, {}).step(*args, pending) == (
-                rotate(choice, args[1]),
+                rotate(choice or m, args[1]),
                 done,
             )
             assert retry_cover.Player(base, {}).step(*args, pending) == (expected, done)
+
+
+def test_mirror_respects_turns_captures_flags_and_order_of_legal_actions():
+    board = tuple(range(60))
+    assert press_mirror.flip(press_mirror.flip(board)) == board
+    h = [[1, 21, 27, 3, 56, 1], event(0, 30, 25)]
+    reflected = [[1, 23, 27, 3, 58, 3], event(0, 34, 29)]
+    assert press_mirror.reflected(h) == reflected
+    assert press_mirror.reflected(reflected) == h
+    a = SimpleNamespace(actions=[(30, 25), (32, 27), (34, 29)])
+    b = SimpleNamespace(actions=[(32, 27), (34, 29), (30, 25)])
+    p, q = press_mirror.average((a, b), ([0.6, 0.1, 0.3], [0.1, 0.2, 0.7]))
+    assert p == pytest.approx([0.4, 0.1, 0.5])
+    assert q == pytest.approx([0.1, 0.4, 0.5])
+    b.actions[-1] = (31, 26)
+    with pytest.raises(ValueError, match="legal"):
+        press_mirror.average((a, b), (p, q))
+
+
+@pytest.mark.parametrize("seat", [0, 1])
+def test_mirror_prior_compares_the_same_actions_in_both_seats(monkeypatch, seat):
+    own, v, h, _, _ = press_probe.position("63")
+    if seat:
+        own = list(reversed(own))
+        h = [list(press_games.games.reverse(e)) for e in h]
+    u = reconstruct(
+        list(press_mirror.flip(own)), seat, 1 - seat, press_mirror.reflected(h)
+    )
+
+    def prior(actor, view):
+        return [{(30, 25): 0.6, (32, 27): 0.4}.get(a, 0.0) for a in view.actions]
+
+    monkeypatch.setattr(press_mirror, "neural_prior", prior)
+    actor = SimpleNamespace(search=SimpleNamespace(refine=lambda a, v, p: p))
+    assert (30, 25) in v.actions and (30, 25) in u.actions
+    x = press_mirror.diagnose(actor, [v, u], seat)
+    assert (
+        x["network"] == x["search"] == [rotate(m, seat) for m in [(30, 25), (34, 29)]]
+    )
+    assert x["shared"] == [rotate((32, 27), seat)] * 2
