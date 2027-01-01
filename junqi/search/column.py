@@ -196,6 +196,11 @@ class Player:
         self.base, self.actor = base, base.actor
         self.rule, self.follow = rule, follow
 
+    def decide(self, v, old, choice):
+        m = pick(self.actor, v, choice.moves)
+        plan = Plan(v, m, choice.threat, choice.depth - 1) if self.follow else None
+        return m, plan
+
     @torch.no_grad()
     def step(self, own, seat, first, h, state=None):
         state = state or Pending()
@@ -208,7 +213,6 @@ class Player:
             move, plan = continue_race(self.actor, v, old, state.plan)
             return rotate(move, seat), Pending(post, True, plan)
         if (a := inspect(v, old)) and a.moves and accepts(a.threat, old, self.rule):
-            m = pick(self.actor, v, a.moves)
-            plan = Plan(v, m, a.threat, a.depth - 1) if self.follow else None
+            m, plan = self.decide(v, old, a)
             return rotate(m, seat), Pending(post, True, plan)
         return raw, Pending(post)
