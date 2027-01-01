@@ -8,13 +8,13 @@ from junqi.search.paired_reply import check
 from junqi.search.sampling import supported
 
 
-def distance(board, known, flag, quiet, runner=None, *, speculative=False):
+def distance(board, known, flag, quiet, runner=None, *, speculative=False, limit=3):
     """One runner, other pieces stationary. At most one last defender to beat.
 
-    Count at most three more moves. Four represents a longer or blocked route.
+    Count at most limit moves. Return limit + 1 for longer or blocked routes.
     Do not infer survival against a real reply from this optimistic distance.
     """
-    best = 4
+    best = limit + 1
     for start, rank in enumerate(board):
         if (
             not 1 <= rank <= 10

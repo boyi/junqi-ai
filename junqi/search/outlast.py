@@ -19,7 +19,11 @@ def eligible(board, quiet, old):
 
 def hazards(v, old, known):
     """Possible captures or trades, accounting for engineer-only turns."""
-    b = after(list(v.board), *old)
+    return threats(after(list(v.board), *old), known)
+
+
+def threats(board, known):
+    b = list(board)
     occupied = {i for i, r in enumerate(b) if r}
     for i, ranks in known.items():
         b[i] = -min(ranks)
