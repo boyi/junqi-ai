@@ -8,38 +8,11 @@ import torch
 
 from junqi.agents.inference import neural_prior
 from junqi.envs.game import private_setup, reconstruct, rotate
+from junqi.search.reflection import action, average, flip, reflected
 from scripts import cost_trial, press_games
 from scripts import reexposure_games as games
 
 FRONT = (8, 1, 7, 1, 9, 10, 0, 2, 0, 10)
-
-
-def square(i):
-    return i if i < 0 else i + 4 - 2 * (i % 5)
-
-
-def flip(board):
-    return tuple(board[square(i)] for i in range(len(board)))
-
-
-def reflected(h):
-    return [
-        [s, square(i), square(j), c, square(a), square(b)] for s, i, j, c, a, b in h
-    ]
-
-
-def action(move):
-    return tuple(map(square, move))
-
-
-def average(views, priors):
-    left, right = views
-    p = dict(zip(left.actions, priors[0], strict=True))
-    q = dict(zip(map(action, right.actions), priors[1], strict=True))
-    if p.keys() != q.keys():
-        raise ValueError("different legal actions after reflection")
-    common = {m: (p[m] + q[m]) / 2 for m in p}
-    return [common[m] for m in left.actions], [common[action(m)] for m in right.actions]
 
 
 def diagnose(actor, views, seat):
