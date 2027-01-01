@@ -2,6 +2,7 @@
 
 import torch
 
+from junqi._engine import extended_defence
 from junqi.models.policy import encode
 from junqi.models.pursuit import encode as tokens
 from junqi.models.pursuit import probabilities, routes
@@ -17,7 +18,7 @@ from junqi.search.sampling import opening
 from junqi.search.tree import Simulation, estimates
 
 
-def screen(v, original, options):
+def screen(v, original, options, *, require_three=False):
     d = Defence(v)
     g = d.guard
     if g.danger or g.forced or original in g.probes or prove(v, g.known)[1]:
@@ -29,7 +30,17 @@ def screen(v, original, options):
     for depth in (1, 2, 3):
         if not safe:
             return set()
-        if d.check([original], depth, True):
+        if depth == 3 and require_three:
+            # The same three-round proof as Defence.check, but a capture
+            # can branch on several outcomes and exhaust its default fuel.
+            safe = {
+                m
+                for m in safe
+                if extended_defence(
+                    v.board, d.masks, v.quiet, m, depth, True, 1_000_000
+                )
+            }
+        elif d.check([original], depth, True):
             safe = d.check(sorted(safe), depth, True)
         else:
             safe -= d.check(sorted(safe), depth, False)
