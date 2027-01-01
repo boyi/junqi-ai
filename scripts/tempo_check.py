@@ -24,14 +24,16 @@ def frozen(path):
     return head
 
 
-def source(paths):
+def source(paths, *, group=games.RECHECK):
     if len(paths) == 1:
         for g in games.stream(paths[0]):
-            if g["group"] != games.RECHECK[0]:
+            if g["group"] != group[0]:
                 raise ValueError("expected the held-out schedule")
             for side in (0, 1):
                 yield match.role(g, side)
     else:
+        if group != games.RECHECK:
+            raise ValueError("expected a single 171 schedule")
         for path, tag in zip(paths, match.OLD, strict=True):
             for g in column_games.source([path], True, (tag,)):
                 yield match.role(g, 0)
@@ -122,7 +124,17 @@ if __name__ == "__main__":
     p.add_argument("model", type=Path)
     p.add_argument("controls", type=Path, nargs="+")
     p.add_argument("--workers", type=int, default=3)
+    p.add_argument(
+        "--press",
+        dest="group",
+        action="store_const",
+        const=games.PRESS,
+        default=games.RECHECK,
+    )
     a = p.parse_args()
     games.write(
-        a.output, a.workers, partial(run, head=frozen(a.model)), source(a.controls)
+        a.output,
+        a.workers,
+        partial(run, head=frozen(a.model)),
+        source(a.controls, group=a.group),
     )
