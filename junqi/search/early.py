@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 from math import fsum
 from random import Random
 from zlib import crc32
@@ -93,15 +94,20 @@ def margin(y):
     return fsum(b - a for a, b in zip(y[::2], y[1::2], strict=True)) / (len(y) // 2)
 
 
-def rollout(actor, models, v, moves, boards, audit):
+def rollout(actor, models, v, moves, boards, audit, *, policy=None):
     if models is None:
+        if policy is not None:
+            raise ValueError("distilled replies require a masked critic")
         if audit:
             raise ValueError("both critics required for diagnostics")
         return (), vote.margin(actor, v, moves, boards), ()
     sims = list(matched.starts(v, *moves, boards))
     new, old = [], []
     for k in range(2, models[0].steps[-1] + 1):
-        paired.advance(actor.search.replies if k <= 3 else actor, sims)
+        if policy is None:
+            paired.advance(actor.search.replies if k <= 3 else actor, sims)
+        else:
+            policy.advance(actor, sims)
         if k in models[0].steps:
             new.append(margin(masked(models, sims)))
         if audit and k in STEPS:
@@ -111,7 +117,7 @@ def rollout(actor, models, v, moves, boards, audit):
 
 
 @torch.no_grad()
-def forecast(base, models, bank, v, moves, *, audit=False):
+def forecast(base, models, bank, v, moves, *, audit=False, policy=None):
     """Average before choosing. The old critic may only use simulated boards."""
     check(v)
     u = vote.mirror(v)
@@ -120,6 +126,7 @@ def forecast(base, models, bank, v, moves, *, audit=False):
         v, u = u, v
         moves = tuple(map(action, moves))
     boards, n = draws(base, v, u, bank)
+    run = rollout if policy is None else partial(rollout, policy=policy)
     new, old, replies = [], [], [[], []]
     for t, (z, ms, army) in enumerate(
         (
@@ -127,7 +134,7 @@ def forecast(base, models, bank, v, moves, *, audit=False):
             (u, tuple(map(action, moves)), [list(flip(b)) for b in boards]),
         )
     ):
-        values, before, lines = rollout(base.actor, models, z, ms, army, audit)
+        values, before, lines = run(base.actor, models, z, ms, army, audit)
         new.append(values)
         old.append(before)
         for k, line in enumerate(lines):
@@ -140,7 +147,8 @@ def forecast(base, models, bank, v, moves, *, audit=False):
 class Player:
     """The replacement is confined to the same two safe root moves as in 172."""
 
-    def __init__(self, base, models, bank):
+    def __init__(self, base, models, bank, *, policy=None):
+        self.policy = policy
         self.base, self.models, self.bank = base, models, bank
 
     @torch.no_grad()
@@ -153,6 +161,9 @@ class Player:
         if offer is None:
             return old, post
         ms = (offer.leader, offer.revision)
-        values = forecast(self.base, self.models, self.bank, v, ms)
+        project = (
+            forecast if self.policy is None else partial(forecast, policy=self.policy)
+        )
+        values = project(self.base, self.models, self.bank, v, ms)
         gains = values.original if self.models is None else values.public
         return rotate(ms[int(vote.prefer(gains))], seat), post

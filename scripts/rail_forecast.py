@@ -18,8 +18,8 @@ from scripts import reexposure_games as games
 ROOTS = ((41, 36), (40, 36))
 
 
-def bombs(b, h):
-    mem = Memory(private_setup(b, 0), 0, 0)
+def bombs(b, h, first=0):
+    mem = Memory(private_setup(b, 0), 0, first)
     used = 0
     for e in h:
         s, i, _, c, *_ = e
@@ -32,8 +32,15 @@ def actor_at(base, k):
     return base.actor.search.replies if k <= 3 else base.actor
 
 
+def advance(base, k, sims, policy):
+    if policy is None:
+        paired.advance(actor_at(base, k), sims)
+    else:
+        policy.advance(base.actor, sims)
+
+
 @torch.no_grad()
-def sample(base, bank):
+def sample(base, bank, *, policy=None):
     v = reconstruct(rail_case.OWN, 0, 0, [])
     u = opening_vote.mirror(v)
     moves = ROOTS
@@ -51,7 +58,7 @@ def sample(base, bank):
     ):
         sims = list(matched.starts(z, *ms, worlds))
         for k in range(2, 9):
-            paired.advance(actor_at(base, k), sims)
+            advance(base, k, sims, policy)
         for i, s in enumerate(sims):
             yield (
                 mirrored,
@@ -77,13 +84,22 @@ def full(base, b, seat, m):
 
 
 @torch.no_grad()
-def compare(job):
-    mirror, index, option, b, m, fast = job
-    base = games.ev.web.player
+def verified(base, b, m):
     h = full(base, b, 0, m)
     other, seat, expected = games.orient(b, 0, h, 1)
     if full(base, other, seat, m) != expected:
         raise ValueError("different physical seat")
+    return h
+
+
+@torch.no_grad()
+def compare(job):
+    base = games.ev.web.player
+    return assess(base, job, verified(base, job[3], job[4]), None)
+
+
+def assess(base, job, h, policy):
+    mirror, index, option, b, _m, fast = job
     if h[0] != fast[0]:
         raise ValueError("different start")
     # Also score one-step predictions conditioned on the 140 histories.
@@ -92,7 +108,7 @@ def compare(job):
     for k, e in enumerate(h, 1):
         if k > 1:
             sim = Simulation(b, mem.history)
-            paired.advance(actor_at(base, k), [sim])
+            advance(base, k, [sim], policy)
             hits.append(list(sim.prefix[-1]) == e)
         mem.push(e)
     return {
