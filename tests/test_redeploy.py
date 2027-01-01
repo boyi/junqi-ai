@@ -434,3 +434,25 @@ def test_123_same_attacker_switches_to_another_officer():
         assert interpose.linked(Guard(u, Evidence(u.history)), m, a) == {(29, 39)}
     g.possible[39] = 5
     assert not interpose.linked(g, m, a)
+
+
+def test_123_filter_matches_the_destination_even_with_origin_indexed_counters(
+    monkeypatch,
+):
+    x = json.loads(Path(__file__).with_name("redeploy_cases.json").read_text())["123"]
+    v = reconstruct([0] * 30 + x["own"], 0, x["first"], x["events"])
+    g = Guard(v, Evidence(v.history))
+    unsafe, safe = (32, 37), (32, 38)
+    assert 8 in g.known[36] and v.board[32] == 7
+    for move in (unsafe, safe):
+        b = after(g.possible, *move)
+        b[36] = -8
+        assert ((36, move[1]) in moves(b, 1)) == (move == unsafe)
+        threats = interpose.attack_cost.counters(g, move)
+        assert ((36, 32) in threats) == (move == unsafe)
+        assert (36, move[1]) not in threats
+    # Keep the subsequent flag screen from masking a broken capture filter.
+    monkeypatch.setattr(
+        interpose.pursuit, "screen", lambda v, m, options, **kwargs: set(options)
+    )
+    assert interpose.shelter(v, tuple(x["old"]), g) == {safe}

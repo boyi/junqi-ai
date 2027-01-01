@@ -64,7 +64,9 @@ def shelter(v, old, g):
         and not v.board[a[1]]
         and a in g.allowed
         and not conceded(g, a)
-        and not any(j == a[0] for _, j in attack_cost.counters(g, a))
+        # counters enumerates attacks on the resulting board, then identifies
+        # each victim by its pre-move square via attack_cost.origin.
+        and all(origin != a[0] for _, origin in attack_cost.counters(g, a))
     ]
     return pursuit.screen(v, old, routes, require_three=True) if routes else set()
 
