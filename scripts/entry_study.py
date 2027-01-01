@@ -79,7 +79,7 @@ def pack(net, job, row):
     return priority, (name, note, explanation), game
 
 
-def exercise(page):
+def exercise(page, *, defence=False):
     """Keep moves, scores and estimates out of the question until a local choice."""
     panel = """<div id="quiz">
         <strong id="question"></strong>
@@ -118,6 +118,10 @@ def exercise(page):
     $("skip").onclick = ()=>reveal(2);
     ask();
     """
+    if defence:
+        dialog = dialog.replace("立即进攻得分更高", "改走后得分更高").replace(
+            "version = i;", "version = i===2 ? 1 : i;"
+        )
     changes = [
         ('<div class="row" id="versions"', panel + '<div class="row" id="versions"'),
         (
