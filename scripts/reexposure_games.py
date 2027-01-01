@@ -19,6 +19,8 @@ CONFIRM = ("163b",)
 COST = ("164",)
 CHASE = ("165",)
 LAST = ("166",)
+HANDOFF = ("167",)
+CONTEST = ("167b",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -33,9 +35,9 @@ def orient(b, first, line, side):
 
 
 def jobs(group=TEST):
-    if group not in (TEST, CONFIRM, COST, CHASE, LAST):
+    if group not in (TEST, CONFIRM, COST, CHASE, LAST, HANDOFF, CONTEST):
         raise ValueError("unknown cohort")
-    margin_games.layouts(*LATER, CONFIRM, COST, CHASE, LAST)
+    margin_games.layouts(*LATER, CONFIRM, COST, CHASE, LAST, HANDOFF, CONTEST)
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
             raise ValueError("not held out")
@@ -107,6 +109,8 @@ if __name__ == "__main__":
     cohort.add_argument("--cost", dest="group", action="store_const", const=COST)
     cohort.add_argument("--chase", dest="group", action="store_const", const=CHASE)
     cohort.add_argument("--last", dest="group", action="store_const", const=LAST)
+    cohort.add_argument("--handoff", dest="group", action="store_const", const=HANDOFF)
+    cohort.add_argument("--contest", dest="group", action="store_const", const=CONTEST)
     p.set_defaults(group=TEST)
     args = p.parse_args()
     write(args.output, args.workers, reference, jobs(args.group))
