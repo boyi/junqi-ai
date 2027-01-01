@@ -17,6 +17,7 @@ from scripts.outlast_report import schedule
 TEST = ("163",)
 CONFIRM = ("163b",)
 COST = ("164",)
+CHASE = ("165",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -31,9 +32,9 @@ def orient(b, first, line, side):
 
 
 def jobs(group=TEST):
-    if group not in (TEST, CONFIRM, COST):
+    if group not in (TEST, CONFIRM, COST, CHASE):
         raise ValueError("unknown cohort")
-    margin_games.layouts(*LATER, CONFIRM, COST)
+    margin_games.layouts(*LATER, CONFIRM, COST, CHASE)
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
             raise ValueError("not held out")
@@ -103,6 +104,7 @@ if __name__ == "__main__":
     cohort = p.add_mutually_exclusive_group()
     cohort.add_argument("--confirm", dest="group", action="store_const", const=CONFIRM)
     cohort.add_argument("--cost", dest="group", action="store_const", const=COST)
+    cohort.add_argument("--chase", dest="group", action="store_const", const=CHASE)
     p.set_defaults(group=TEST)
     args = p.parse_args()
     write(args.output, args.workers, reference, jobs(args.group))
