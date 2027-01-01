@@ -6,6 +6,7 @@ use crate::generate;
 
 pub mod active;
 pub mod approach;
+pub mod column;
 pub mod coverage;
 pub mod flank;
 pub mod joint;
