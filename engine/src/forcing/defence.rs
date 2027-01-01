@@ -4,6 +4,7 @@
 use super::{Action, Board, Position, FLAG, FLAG_BIT};
 use crate::generate;
 
+pub mod active;
 pub mod approach;
 pub mod coverage;
 pub mod flank;

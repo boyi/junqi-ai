@@ -174,6 +174,19 @@ fn rail_sorties(
 }
 
 #[pyfunction]
+fn keep_active(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    actions: Vec<Action>,
+    depth: usize,
+    extra: bool,
+) -> PyResult<Vec<bool>> {
+    forcing::defence::active::active(board, ranks, quiet, actions, depth, extra)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn interceptions(
     board: Board,
     ranks: [u16; 60],
@@ -394,6 +407,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(flank_cover, m)?)?;
     m.add_function(wrap_pyfunction!(rail_sorties, m)?)?;
     m.add_function(wrap_pyfunction!(reply_reserve, m)?)?;
+    m.add_function(wrap_pyfunction!(keep_active, m)?)?;
     m.add_function(wrap_pyfunction!(interceptions, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
     m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
