@@ -692,3 +692,46 @@ test("a stationary defender that could be a mine is not called an officer", asyn
   assert.match(cell(1).title, /至少营长.*地雷/);
   assert.equal(cell(1).textContent, "营+或雷");
 });
+test("starting while a setup piece is selected animates the computer's first turn without resync", async (t) => {
+  const { el, cell, base, respond, requests } = await page(t);
+  const w = el("board").ownerDocument.defaultView;
+  Object.defineProperty(w.document, "hidden", { value: false });
+  const animations = [];
+  w.Element.prototype.animate = function (_, options) {
+    animations.push([this, options.duration]);
+    return { finished: Promise.resolve(), cancel() {} };
+  };
+  const later = w.setTimeout.bind(w);
+  w.setTimeout = (fn, delay) => delay === 260 ? w.queueMicrotask(fn) : later(fn, delay);
+  cell(30).click();
+  assert.ok(cell(30).classList.contains("selected"));
+  el("begin").click();
+  const cells = base.cells.slice();
+  cells[25] = 0;
+  cells[26] = -13;
+  await respond("begin", { ...base, setup: false, cells, events: [[1,25,26,0,-1,-1]] });
+  assert.equal(requests.length, 0);
+  assert.equal(animations.length, 1);
+  assert.equal(animations[0][0], cell(25));
+  assert.ok(animations[0][1] >= 630);
+  assert.equal(el("board").getAttribute("aria-busy"), "false");
+  assert.equal(cell(26).textContent, "？");
+});
+
+for (const ranks of [[1, 3], [3, 1]]) {
+  test("replay remembers that an engineer ruled out a mine in order " + ranks, async (t) => {
+    const { el, cell, base, respond, tick } = await page(t);
+    const opening = base.cells.slice();
+    [opening[30], opening[31]] = ranks;
+    const events = [[0,30,1,2,-1,-1], [1,25,26,0,-1,-1], [0,31,1,2,-1,-1]];
+    el("begin").click();
+    await respond("begin", { ...base, setup: false, opening, events, turn: 1, result: [0,"blocked"] });
+    el("watch").click();
+    tick();
+    assert.equal(cell(1).textContent, ranks[0] === 1 ? "排长+" : "营+或雷");
+    tick();
+    tick();
+    assert.equal(cell(1).textContent, "营长+");
+    assert.doesNotMatch(cell(1).title, /雷/);
+  });
+}

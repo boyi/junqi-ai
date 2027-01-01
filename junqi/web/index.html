@@ -609,20 +609,25 @@
     // Track survivors by their path, never by their actual hidden rank. In
     // local replays use only the prefix: future bouts must not change a label.
     function marks(s) {
-      const wins = Array(60).fill(0);
+      const wins = Array(60).fill(null);
       // Only track our own ranks, never the revealed enemy opening.
       const opening = s.opening || (reviewing ? null : liveOpening);
       const known = opening?.map(x => Math.max(0, x));
       for (const [p, i, j, r] of s.events) {
         const away = p !== s.side;
         const removed = known?.[away ? j : i] || 0;
-        let badge = r === 2 ? wins[j] : r === 3 ? 0 : wins[i];
+        let badge = r === 2 ? wins[j] : r === 3 ? null : wins[i];
         if ((away && r === 1) || (!away && r === 2)) {
           // A surviving attacker that removed a mine is an engineer.
           const floor = removed === 11 ? 1 : removed + 1;
-          badge = Math.max(badge, floor);
+          badge = {
+            floor: Math.max(badge?.floor || 0, floor),
+            // A mine cannot survive an engineer. Keep that fact even
+            // if a higher-ranking piece dies attacking this defender.
+            ruledOutMine: !!badge?.ruledOutMine || away || removed === 1,
+          };
         }
-        wins[i] = 0;
+        wins[i] = null;
         wins[j] = badge;
         if (known) {
           if (r !== 2) known[j] = r === 3 ? 0 : known[i];
@@ -631,12 +636,13 @@
       }
       return wins;
     }
-    function face(s, i, floor) {
-      if (!floor) return ["？", "暗子"];
+    function face(s, i, badge) {
+      if (!badge) return ["？", "暗子"];
+      const { floor, ruledOutMine } = badge;
       const options = s.beliefs?.[i];
       // A stationary defender might be a mine. A bomb never survives a fight.
       const rear = (s.side ? 59 - i : i) < 10;
-      const mine = options ? options.includes(11) : rear && !s.moved[i] && floor > 2;
+      const mine = options ? options.includes(11) : rear && !s.moved[i] && !ruledOutMine;
       const ranks = options?.filter(k => k <= 9);
       const low = ranks?.[0] ?? floor;
       if ((ranks && !ranks.length) || low > 9) return ["地雷", "地雷"];
@@ -764,6 +770,7 @@
       // Render the position *after* our combat and before the reply. Never
       // draw a piece that died on the first half of a two-ply response.
       const middle = replayFrame({ ...s, opening: liveOpening }, n);
+      selected = null;
       board(middle);
       renderHistory(middle.events);
       $("counter").textContent = "已走 " + n + " 手";
@@ -1185,6 +1192,7 @@
         side: game.side,
         opening: game.opening,
         beliefs: {},
+        legal: [],
         turn: game.events[ply]?.[0] ?? game.turn,
         result: ply === total ? game.result : null,
       };
