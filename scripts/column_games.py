@@ -14,12 +14,13 @@ ev = old.ev
 FRESH = ("156",)
 
 
-def layouts():
+def layouts(fresh=FRESH):
     parts = []
     for groups in (
         archive.games.GROUPS["train"],
         old.HISTORY + old.NEW + old.EXTRA,
-        FRESH,
+        *((FRESH,) if fresh != FRESH else ()),
+        fresh,
     ):
         halves = {
             x
@@ -33,7 +34,7 @@ def layouts():
     return list(map(len, parts))
 
 
-def source(paths, fresh):
+def source(paths, fresh, groups=FRESH):
     if not fresh:
         if len(paths) != 7:
             raise ValueError("expected seven control files")
@@ -45,7 +46,7 @@ def source(paths, fresh):
         raise ValueError("expected new controls")
     with paths[0].open() as src:
         for job, g in zip(
-            archive.prev.schedule(FRESH), map(json.loads, src), strict=True
+            archive.prev.schedule(groups), map(json.loads, src), strict=True
         ):
             b, f = g["board"], g["first"]
             if (
@@ -58,13 +59,13 @@ def source(paths, fresh):
             yield g
 
 
-def run(output, workers):
-    print("layouts", layouts(), flush=True)
+def run(output, workers, groups=FRESH):
+    print("layouts", layouts(groups), flush=True)
     with (
         output.open("x") as out,
         ProcessPoolExecutor(workers, initializer=ev.web.setup) as pool,
     ):
-        for g in pool.map(old.controls.control, archive.prev.schedule(FRESH)):
+        for g in pool.map(old.controls.control, archive.prev.schedule(groups)):
             print(json.dumps(g, separators=(",", ":")), file=out, flush=True)
             if not g["game"] % 8:
                 print(g["game"], flush=True)
@@ -74,4 +75,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("output", type=Path)
     p.add_argument("--workers", type=int, default=5)
+    p.add_argument(
+        "--price", dest="groups", action="store_const", const=("158",), default=FRESH
+    )
     run(**vars(p.parse_args()))
