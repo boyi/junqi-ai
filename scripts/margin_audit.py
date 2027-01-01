@@ -6,22 +6,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from junqi.models import margin as model
-from junqi.search import margin
-from junqi.search.evidence import Evidence
-from junqi.search.guard import Guard
+from junqi.search.margin import certain
 from scripts import margin_gamescore as gamescore
 from scripts import margin_rows as rows
-
-
-def certain(v, m):
-    """The weakest compatible identity wins and survives even our best recapture."""
-    g = Guard(v, Evidence(v.history))
-    weakest = {
-        k: {min(rs): 1}
-        for k, rs in g.known.items()
-        if k >= 30 and v.moved[k] and max(rs) <= 9
-    }
-    return margin.exposed(g, weakest, m) > 0
 
 
 def run(weights, source, paths):

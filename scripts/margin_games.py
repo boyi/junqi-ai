@@ -9,7 +9,7 @@ from scripts import price_rows as data
 TEST = ("159",)
 
 
-def layouts():
+def layouts(*extra):
     archive = games.archive
     splits = []
     for groups in (
@@ -18,6 +18,7 @@ def layouts():
         data.VALID,
         data.TEST,
         TEST,
+        *extra,
     ):
         armies = {
             k

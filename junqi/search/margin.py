@@ -73,6 +73,17 @@ def exposed(g, rows, m, *, only=None):
     return fsum(losses.values())
 
 
+def certain(v, m):
+    """The weakest compatible identity wins and survives even our best recapture."""
+    g = Guard(v, Evidence(v.history))
+    weakest = {
+        k: {min(rs): 1}
+        for k, rs in g.known.items()
+        if k >= 30 and v.moved[k] and max(rs) <= 9
+    }
+    return exposed(g, weakest, m) > 0
+
+
 @torch.no_grad()
 def propose(actor, v, old, *, whole=False):
     if not eligible(v, old, whole=whole):
