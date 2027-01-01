@@ -23,6 +23,7 @@ HANDOFF = ("167",)
 CONTEST = ("167b",)
 RIPOSTE = ("168",)
 REGROUP = ("169",)
+RECHECK = ("170",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -47,10 +48,11 @@ def jobs(group=TEST):
         CONTEST,
         RIPOSTE,
         REGROUP,
+        RECHECK,
     ):
         raise ValueError("unknown cohort")
     margin_games.layouts(
-        *LATER, CONFIRM, COST, CHASE, LAST, HANDOFF, CONTEST, RIPOSTE, REGROUP
+        *LATER, CONFIRM, COST, CHASE, LAST, HANDOFF, CONTEST, RIPOSTE, REGROUP, RECHECK
     )
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
@@ -127,6 +129,7 @@ if __name__ == "__main__":
     cohort.add_argument("--contest", dest="group", action="store_const", const=CONTEST)
     cohort.add_argument("--riposte", dest="group", action="store_const", const=RIPOSTE)
     cohort.add_argument("--regroup", dest="group", action="store_const", const=REGROUP)
+    cohort.add_argument("--recheck", dest="group", action="store_const", const=RECHECK)
     p.set_defaults(group=TEST)
     args = p.parse_args()
     write(args.output, args.workers, reference, jobs(args.group))
