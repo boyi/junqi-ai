@@ -154,7 +154,7 @@ def controls(path, offset):
             yield private_setup(g["board"], 0), g["first"], g["events"]
 
 
-def volunteered(folder):
+def volunteered(folder, *, scored=False):
     trial = challenge114.load()[1]
     expected = (1, "94442e86097b08df", challenge114.TAG, trial.digest)
     for path in sorted(folder.glob("*.json")):
@@ -169,11 +169,17 @@ def volunteered(folder):
         side = 1 - r["side"]
         own = private_setup(r["initial"], side)
         h = r["events"]
-        yield (
+        sample = (
             own[::-1] if side else own,
             r["first"] ^ side,
             list(map(reverse, h)) if side else h,
         )
+        if scored:
+            if r["players"][1 - side] != "human" or r["players"][side] != "a":
+                raise ValueError("wrong human seat")
+            winner = r["result"][0]
+            sample += (0.5 if winner == 2 else float(winner == side),)
+        yield sample
 
 
 def run(machine, volunteers, workers, offset=0):
