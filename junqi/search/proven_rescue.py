@@ -11,7 +11,7 @@ from junqi.search.guard import Guard
 
 
 @torch.no_grad()
-def alternative(actor, v, m, *, robust=False):
+def alternative(actor, v, m, *, robust=False, select=None):
     if not margin.eligible(v, m, whole=True):
         return
     e = Evidence(v.history)
@@ -44,9 +44,22 @@ def alternative(actor, v, m, *, robust=False):
                 if (officers := [r for r in ranks if 6 <= r <= 9])
             }
             safe = {a for a in safe if not margin.exposed(g, worst, a)} or safe
-        return max(
-            (a for a in quiet if a in safe), key=lambda a: prior[v.actions.index(a)]
-        )
+        return choose(v, g, m, quiet, safe, prior, select)
+
+
+def choose(v, g, old, candidates, safe, prior, select):
+    # Keep action order on ties. No previously rejected move can enter the shortlist.
+    ranked = sorted(
+        (a for a in candidates if a in safe),
+        key=lambda a: prior[v.actions.index(a)],
+        reverse=True,
+    )
+    if select is None:
+        return ranked[0]
+    move = select(v, g, old, tuple(ranked))
+    if move is not None and move not in ranked:
+        raise ValueError("outside screened candidates")
+    return move
 
 
 class Player:
