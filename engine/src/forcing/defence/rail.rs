@@ -177,9 +177,51 @@ pub fn interceptions(
         .collect()
 }
 
+/// Whether this move covers every public attack within the horizon.
+/// An exhausted search cannot establish that a defence is missing. Even
+/// an exact failure on the final node is conservatively reported as unknown.
+pub fn coverage_status(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    action: Action,
+    depth: usize,
+    mut fuel: usize,
+) -> Result<Option<bool>, &'static str> {
+    if !(1..=3).contains(&depth) || !(1..=1_000_000).contains(&fuel) {
+        return Err("invalid coverage horizon or budget");
+    }
+    let root = Position::new(board, ranks, quiet)?;
+    if !root.moves(0).contains(&action) {
+        return Err("illegal coverage proposal");
+    }
+    let held = root.cover::<true>(action, depth, &mut fuel);
+    Ok((held || fuel > 0).then_some(held))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn budget_exhaustion_is_not_a_refutation() {
+        let mut board = [0; 60];
+        let mut ranks = [0; 60];
+        board[56] = FLAG;
+        board[3] = -FLAG;
+        ranks[3] = FLAG_BIT;
+        board[6] = 4;
+        let m = (6, 5);
+        assert_eq!(coverage_status(board, ranks, 0, m, 1, 1), Ok(Some(true)));
+        board[51] = -13;
+        ranks[51] = 1 << 2;
+        assert_eq!(coverage_status(board, ranks, 0, m, 1, 1), Ok(None));
+        assert_eq!(coverage_status(board, ranks, 0, m, 1, 2), Ok(Some(false)));
+        for bad in [0, 1_000_001] {
+            assert!(coverage_status(board, ranks, 0, m, 2, bad).is_err());
+        }
+        assert!(coverage_status(board, ranks, 0, (5, 6), 2, 10).is_err());
+    }
 
     #[test]
     fn ordinary_officers_cannot_turn_then_win_combat() {

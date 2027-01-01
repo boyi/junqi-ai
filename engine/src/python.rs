@@ -187,6 +187,19 @@ fn keep_active(
 }
 
 #[pyfunction]
+fn coverage_status(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    action: Action,
+    depth: usize,
+    budget: usize,
+) -> PyResult<Option<bool>> {
+    forcing::defence::rail::coverage_status(board, ranks, quiet, action, depth, budget)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn interceptions(
     board: Board,
     ranks: [u16; 60],
@@ -408,6 +421,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rail_sorties, m)?)?;
     m.add_function(wrap_pyfunction!(reply_reserve, m)?)?;
     m.add_function(wrap_pyfunction!(keep_active, m)?)?;
+    m.add_function(wrap_pyfunction!(coverage_status, m)?)?;
     m.add_function(wrap_pyfunction!(interceptions, m)?)?;
     m.add_function(wrap_pyfunction!(rail_hold, m)?)?;
     m.add_function(wrap_pyfunction!(rail_breach, m)?)?;
