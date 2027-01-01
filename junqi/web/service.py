@@ -308,7 +308,22 @@ class Service:
                 raise ValueError("找不到模型")
             token = secrets.token_hex(16)
             trial = self.trials[req["model"]][1] if self.trials is not None else None
-            self.matches[token] = Match(req["side"], req["first"], req["model"], trial=trial)
+            match = Match(req["side"], req["first"], req["model"], trial=trial)
+            if "formation" in req:
+                # Only replace the player's own half, in bottom-seat coordinates.
+                own = req["formation"]
+                if (
+                    not isinstance(own, list)
+                    or len(own) != 30
+                    or any(type(x) is not int or not 0 <= x <= 12 for x in own)
+                ):
+                    raise ValueError("布阵格式无效")
+                if match.side:
+                    match.initial[:30] = [-x for x in reversed(own)]
+                else:
+                    match.initial[30:] = own
+                match.game.reset(match.initial, match.first)
+            self.matches[token] = match
             if len(self.matches) > 64:
                 self.matches.popitem(last=False)
         else:

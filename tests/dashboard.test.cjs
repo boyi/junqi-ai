@@ -392,7 +392,7 @@ test("finished match plays from setup, with flag reveal and a separate omniscien
   assert(running());
   assert.equal(el("timeline").value, "0");
   assert.equal(cell(30).textContent, "司令");
-  assert.equal(cell(1).textContent, "軍");
+  assert.equal(cell(1).textContent, "？");
   tick();
   assert.equal(cell(25).textContent, "");
   assert.equal(cell(1).textContent, "军旗");
@@ -402,7 +402,7 @@ test("finished match plays from setup, with flag reveal and a separate omniscien
   el("prev").click();
   el("rewind").click();
   assert.equal(el("timeline").value, "0");
-  assert.equal(cell(1).textContent, "軍");
+  assert.equal(cell(1).textContent, "？");
   assert.equal(requests.length, 0);
   el("full").click();
   await respond("show", {
@@ -411,7 +411,7 @@ test("finished match plays from setup, with flag reveal and a separate omniscien
   });
   assert.equal(cell(25).textContent, "司令");
   el("full").click();
-  assert.equal(cell(25).textContent, "軍");
+  assert.equal(cell(25).textContent, "？");
   el("pause").click();
   tick();
   el("pause").click();
@@ -593,3 +593,203 @@ for (const version of ["114", "119", "140"]) {
     assert.match(el("notice").textContent, new RegExp(`没有 ${version}`));
   });
 }
+
+test("blocked side loses the full point even when two games finish level", async (t) => {
+  const { el, initial, respond, base } = await page(t, { query: "duel.html", models: duelModels });
+  const side = initial.side, turn = 1 - side;
+  const loser = turn ? "黑方" : "红方";
+  const winner = side ? "黑方" : "红方";
+  el("guest").click();
+  const game = { ...base, side, setup: false, result: [side, "blocked"], turn, quiet: 70 };
+  await respond("begin", game);
+  assert.equal(el("points").textContent, "1 比 0");
+  assert.equal(el("title").textContent, loser + "困毙，" + winner + "获胜");
+  assert.match(el("hint").textContent, /判负/);
+  el("rematch").click();
+  await respond("new", { ...base, side: turn });
+  el("guest").click();
+  await respond("begin", { ...game, side: turn });
+  assert.equal(el("points").textContent, "1 比 1");
+  assert.match(el("duelSeat").textContent, /困毙，.*获胜.*两局总分持平/);
+  assert.doesNotMatch(el("title").textContent, /和棋/);
+});
+
+test("carry the player's setup across sides and voluntary games, shuffle only on request", async (t) => {
+  const { el, initial, respond, requests, base } = await page(t, { query: "duel.html", models: duelModels });
+  const own = [4,9,2,1,1,10,0,7,0,10,8,1,0,5,3,3,0,5,0,6,11,6,2,11,4,2,3,11,12,7];
+  const cells = side => {
+    const board = own.slice().reverse().map(x => x ? -13 : 0).concat(own);
+    return side ? board.reverse() : board;
+  };
+  const side = initial.side;
+  el("new").click();
+  assert.equal(requests[0].data.formation, undefined);
+  await respond("new", { ...base, side, cells: cells(side) });
+  const storage = el("join").ownerDocument.defaultView.localStorage;
+  assert.deepEqual(JSON.parse(storage.getItem("junqi-formation-v1")), own);
+  assert.equal(storage.getItem("junqi-volunteer"), null);
+  el("join").click();
+  assert.equal(requests[0].data.token, base.token);
+  assert.equal(requests[0].data.volunteer, true);
+  await respond("begin", { ...base, side, setup: false, result: [side, "flag"] });
+  el("rematch").click();
+  assert.deepEqual(requests[0].data.formation, own);
+  assert.equal(requests[0].data.side, 1 - side);
+  assert.equal(requests[0].data.volunteer, undefined);
+  await respond("new", { ...base, side: 1 - side, cells: cells(1 - side) });
+  assert.equal(el("duelEntry").hidden, false);
+  el("new").click();
+  assert.equal(requests[0].data.formation, undefined);
+});
+
+test("enemy clues follow the survivor, get stronger and disappear on mutual loss in replay", async (t) => {
+  const { el, cell, base, respond, tick } = await page(t);
+  const opening = base.cells.slice();
+  opening[30] = 3;
+  opening[31] = 6;
+  opening[32] = 10;
+  const events = [
+    [0,30,25,2], [1,25,30,0], [0,31,30,2], [1,30,31,0], [0,32,31,3],
+  ].map(e => [...e, -1, -1]);
+  el("begin").click();
+  await respond("begin", { ...base, setup: false, opening, events, result: [1,"blocked"] });
+  el("watch").click();
+  assert.equal(cell(25).textContent, "？");
+  tick();
+  assert.equal(cell(25).textContent, "营长+");
+  tick();
+  assert.equal(cell(25).textContent, "");
+  assert.match(cell(30).title, /至少营长/);
+  tick();
+  assert.equal(cell(30).textContent, "师长+");
+  tick();
+  assert.equal(cell(31).textContent, "师长+");
+  tick();
+  assert.equal(cell(31).textContent, "");
+  assert.equal(cell(31).classList.contains("clue"), false);
+  el("rewind").click();
+  assert.equal(cell(25).textContent, "？");
+});
+
+test("surviving attacker and stationary rear defender use only current public evidence", async (t) => {
+  const { el, cell, base, respond } = await page(t);
+  const cells = base.cells.slice();
+  cells[31] = -13;
+  cells[25] = cells[30] = 0;
+  const events = [[1,25,31,1,-1,-1], [0,30,1,2,-1,-1]];
+  el("begin").click();
+  await respond("begin", { ...base, setup: false, cells, events,
+    beliefs: {31:[4,5,6,7,8,9], 1:[11], 51:[8]} });
+  assert.equal(cell(31).textContent, "营长+");
+  assert.equal(cell(1).textContent, "地雷");
+  assert.equal(cell(51).textContent, "？");
+});
+
+test("a stationary defender that could be a mine is not called an officer", async (t) => {
+  const { el, cell, base, respond } = await page(t);
+  el("begin").click();
+  await respond("begin", { ...base, setup: false, events: [[0,31,1,2,-1,-1]], beliefs: {1:[4,5,6,7,8,9,11]} });
+  assert.match(cell(1).title, /至少营长.*地雷/);
+  assert.equal(cell(1).textContent, "营+或雷");
+});
+test("starting while a setup piece is selected animates the computer's first turn without resync", async (t) => {
+  const { el, cell, base, respond, requests } = await page(t);
+  const w = el("board").ownerDocument.defaultView;
+  Object.defineProperty(w.document, "hidden", { value: false });
+  const animations = [];
+  w.Element.prototype.animate = function (_, options) {
+    animations.push([this, options.duration]);
+    return { finished: Promise.resolve(), cancel() {} };
+  };
+  const later = w.setTimeout.bind(w);
+  w.setTimeout = (fn, delay) => delay === 260 ? w.queueMicrotask(fn) : later(fn, delay);
+  cell(30).click();
+  assert.ok(cell(30).classList.contains("selected"));
+  el("begin").click();
+  const cells = base.cells.slice();
+  cells[25] = 0;
+  cells[26] = -13;
+  await respond("begin", { ...base, setup: false, cells, events: [[1,25,26,0,-1,-1]] });
+  assert.equal(requests.length, 0);
+  assert.equal(animations.length, 1);
+  assert.equal(animations[0][0], cell(25));
+  assert.ok(animations[0][1] >= 630);
+  assert.equal(el("board").getAttribute("aria-busy"), "false");
+  assert.equal(cell(26).textContent, "？");
+});
+
+for (const ranks of [[1, 3], [3, 1]]) {
+  test("replay remembers that an engineer ruled out a mine in order " + ranks, async (t) => {
+    const { el, cell, base, respond, tick } = await page(t);
+    const opening = base.cells.slice();
+    [opening[30], opening[31]] = ranks;
+    const events = [[0,30,1,2,-1,-1], [1,25,26,0,-1,-1], [0,31,1,2,-1,-1]];
+    el("begin").click();
+    await respond("begin", { ...base, setup: false, opening, events, turn: 1, result: [0,"blocked"] });
+    el("watch").click();
+    tick();
+    assert.equal(cell(1).textContent, ranks[0] === 1 ? "排长+" : "营+或雷");
+    tick();
+    tick();
+    assert.equal(cell(1).textContent, "营长+");
+    assert.doesNotMatch(cell(1).title, /雷/);
+  });
+}
+function slowFlights(el) {
+  const w = el("board").ownerDocument.defaultView;
+  Object.defineProperty(w.document, "hidden", { value: false });
+  const flights = [];
+  w.Element.prototype.animate = function () {
+    const entry = { node: this };
+    entry.finished = new Promise(resolve => { entry.cancel = resolve; });
+    flights.push(entry);
+    return entry;
+  };
+  return flights;
+}
+
+test("step controls track the destination while a move is in flight", async (t) => {
+  const { el, respond, cell, base } = await page(t);
+  el("begin").click();
+  const events = [[0,30,35,0,-1,-1], [1,25,26,0,-1,-1], [0,35,40,0,-1,-1]];
+  await respond("begin", { ...base, setup: false, opening: base.cells, events, result: [1,"flag"] });
+  const flights = slowFlights(el);
+  el("watch").click();
+  el("next").click();
+  assert.equal(el("timeline").value, "1");
+  assert.equal(el("prev").disabled, false);
+  el("next").click();
+  assert.equal(el("timeline").value, "2");
+  assert.equal(flights.length, 2);
+  assert.equal(cell(35).textContent, "司令");
+  el("prev").click();
+  await flush();
+  assert.equal(el("timeline").value, "1");
+  assert.equal(cell(25).textContent, "？");
+  assert.equal(el("history").children.length, 1);
+  el("prev").click();
+  assert.equal(cell(30).textContent, "司令");
+});
+
+test("entering another game at ply one never animates from the live board", async (t) => {
+  const { el, respond, requests, base, begin } = await page(t);
+  await begin();
+  const flights = slowFlights(el);
+  el("step").value = 2;
+  el("review").click();
+  assert.equal(requests[0].data.ply, 1);
+  const events = [[0,30,35,0,-1,-1]];
+  const { token, ...frame } = base;
+  await respond("review", { ...frame, setup: false, choices: [], total: 3, events });
+  assert.equal(flights.length, 0);
+  el("live").click();
+  el("review").click();
+  assert.equal(requests.length, 0);
+  assert.equal(flights.length, 0);
+  el("next").click();
+  await respond("review", { ...frame, setup: false, choices: [], total: 3, events: [...events, [1,25,26,0,-1,-1]] });
+  assert.equal(flights.length, 1);
+  el("live").click();
+  await flush();
+  assert.equal(el("history").children.length, 0);
+});
