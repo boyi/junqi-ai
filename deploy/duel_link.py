@@ -161,11 +161,18 @@ def linked140(home, duel):
 
 
 def linked180(home, duel):
-    """Keep both older invites and add the opt-in 180 challenge at setup."""
-    if not all(
-        x in duel for x in ('id="join"', 'id="guest"', "/duel-180.html", "./180/api")
-    ):
-        raise ValueError("expected the voluntary 180 challenge")
+    return _upgrade140(home, duel, "180")
+
+
+def linked191(home, duel):
+    return _upgrade140(home, duel, "191")
+
+
+def _upgrade140(home, duel, version):
+    """Promote one newer challenge while keeping the earlier setup links."""
+    route = f'["/duel-{version}.html", "{version}", "./{version}/api"]'
+    if not all(x in duel for x in ('id="join"', 'id="guest"', route)):
+        raise ValueError(f"expected the voluntary {version} challenge")
     offer = """        <a id="offer140" href="./duel-140.html" target="_blank" rel="noopener">
           <strong>挑战 AI 140</strong><span>两局换边 · 可试玩 ↗</span>
         </a>"""
@@ -173,26 +180,27 @@ def linked180(home, duel):
         home.count(offer) != 1
         or home.count('id="duelChoices"') != 1
         or home.count('href="./duel-119.html"') != 1
-        or 'href="./duel-180.html"' in home
+        or f'href="./duel-{version}.html"' in home
+        or f'id="offer{version}"' in home
         or home.count("  </style>") != 1
     ):
         raise ValueError("unexpected or already linked home")
-    links = """        <a id="offer180" href="./duel-180.html" target="_blank" rel="noopener">
-          <strong>挑战 AI 180</strong><span>换边试玩 ↗</span>
+    links = f"""        <a id="offer{version}" href="./duel-{version}.html" target="_blank" rel="noopener">
+          <strong>挑战 AI {version}</strong><span>换边试玩 ↗</span>
         </a>
         <a id="offer140" href="./duel-140.html" target="_blank" rel="noopener">AI 140 ↗</a>"""
-    css = """    #offer180 { flex:1; justify-content:space-between; gap:4px; padding:0 12px;
-      background:#205544; color:#fff6e4; }
-    #offer180 span { color:#f4dfb1; font-size:13px; }
-    #offer180:is(:hover,:focus-visible) { background:#326751; }
-    #duelChoices #offer140 { flex:none; padding:0 10px; color:#205544;
-      background:#f0eadc; border:1px solid #b9b6a5; font-size:14px; }
-    #duelChoices #offer140:is(:hover,:focus-visible) { background:#e3dcc9; }
-    @media(max-width:420px) {
-      #duelChoices #offer140, #duelChoices #offer119 {padding:0 6px; font-size:13px;}
-      #offer180 { padding:0 8px; font-size:14px; justify-content:center; }
-      #offer180 span {display:none;}
-    }
+    css = f"""    #offer{version} {{ flex:1; justify-content:space-between; gap:4px; padding:0 12px;
+      background:#205544; color:#fff6e4; }}
+    #offer{version} span {{ color:#f4dfb1; font-size:13px; }}
+    #offer{version}:is(:hover,:focus-visible) {{ background:#326751; }}
+    #duelChoices #offer140 {{ flex:none; padding:0 10px; color:#205544;
+      background:#f0eadc; border:1px solid #b9b6a5; font-size:14px; }}
+    #duelChoices #offer140:is(:hover,:focus-visible) {{ background:#e3dcc9; }}
+    @media(max-width:420px) {{
+      #duelChoices #offer140, #duelChoices #offer119 {{padding:0 6px; font-size:13px;}}
+      #offer{version} {{ padding:0 8px; font-size:14px; justify-content:center; }}
+      #offer{version} span {{display:none;}}
+    }}
 """
     return home.replace(offer, links).replace("  </style>", css + "  </style>")
 
@@ -206,6 +214,7 @@ if __name__ == "__main__":
     group.add_argument("--add-119", action="store_true")
     group.add_argument("--add-140", action="store_true")
     group.add_argument("--add-180", action="store_true")
+    group.add_argument("--add-191", action="store_true")
     args = p.parse_args()
     transform = linked114 if args.add_114 else linked
     page = "duel-114.html" if args.add_114 else "duel.html"
@@ -215,6 +224,8 @@ if __name__ == "__main__":
         transform, page = linked140, "duel-140.html"
     if args.add_180:
         transform, page = linked180, "duel-180.html"
+    if args.add_191:
+        transform, page = linked191, "duel-191.html"
     result = transform(
         *((args.directory / f).read_text(encoding="utf8") for f in ("index.html", page))
     )

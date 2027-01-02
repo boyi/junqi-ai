@@ -8,25 +8,26 @@ from threading import Thread
 import pytest
 
 from deploy import static_site
-from deploy.duel_link import linked119, linked140, linked180
+from deploy.duel_link import linked119, linked140, linked180, linked191
 
 ROOT = Path(__file__).parents[1]
 
 
-def test_offer_keeps_every_previous_challenge():
+@pytest.mark.parametrize("version, transform", [("180", linked180), ("191", linked191)])
+def test_offer_keeps_every_previous_challenge(version, transform):
     page = (ROOT / "junqi/web/index.html").read_text()
     first = '  </style><a href="./duel.html"></a><a href="./duel-114.html"></a><button id="begin"></button>      <div id="board"></div>'
     old = linked140(linked119(first, page), page)
-    home = linked180(old, page)
-    for slug in ("duel", "duel-114", "duel-119", "duel-140", "duel-180"):
+    home = transform(old, page)
+    for slug in ("duel", "duel-114", "duel-119", "duel-140", f"duel-{version}"):
         assert home.count(f'href="./{slug}.html"') == 1
     for source, duel in (
         (home, page),
         (first, page),
-        (old, page.replace("./180/api", "./140/api")),
+        (old, page.replace(f"./{version}/api", "./140/api")),
     ):
         with pytest.raises(ValueError):
-            linked180(source, duel)
+            transform(source, duel)
 
 
 def test_180_requires_explicit_proxy_flag_and_exact_path(monkeypatch):
