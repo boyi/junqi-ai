@@ -29,6 +29,7 @@ REFLECT = ("172",)
 VALUE = ("173",)
 DISTILL = ("175",)
 CAMP = ("176",)
+LINEUP = ("177",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -59,6 +60,7 @@ def jobs(group=TEST):
         VALUE,
         DISTILL,
         CAMP,
+        LINEUP,
     ):
         raise ValueError("unknown cohort")
     margin_games.layouts(
@@ -77,6 +79,7 @@ def jobs(group=TEST):
         VALUE,
         DISTILL,
         CAMP,
+        LINEUP,
     )
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
@@ -158,6 +161,7 @@ if __name__ == "__main__":
     cohort.add_argument("--reflect", dest="group", action="store_const", const=REFLECT)
     cohort.add_argument("--value", dest="group", action="store_const", const=VALUE)
     cohort.add_argument("--distill", dest="group", action="store_const", const=DISTILL)
+    cohort.add_argument("--lineup", dest="group", action="store_const", const=LINEUP)
     p.set_defaults(group=TEST)
     args = p.parse_args()
     write(args.output, args.workers, reference, jobs(args.group))
