@@ -115,3 +115,9 @@ python3 deploy/static_site.py 8080 --bind 127.0.0.1 --directory "$site"
 在引擎版本目录执行 `python -B -m junqi.challenge190 --summary` 校验权重。运行 `python -B -m junqi.challenge190` 启动本机 18833 端口上的独立棋手。在网站版本目录运行 `python3 -B -m deploy.private182 --version 190`。预览只提供 [190 双局对战](http://127.0.0.1:18834/junqi/duel-190.html) 和该版本的接口。
 
 两个服务都在远端时，在个人电脑运行 `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18834:127.0.0.1:18834 HOST` 并保持连接。将 HOST 替换成服务器名。两局使用同一个标签页，第一局结束后可复盘、换边和调整布阵。每局单独选择是否参加评估，试玩不计分。默认报名目录为 `~/.local/state/junqi-ai/volunteers190`。只在服务器端查看汇总，自动测试使用独立进程和临时 `JUNQI_STUDY` 目录。
+
+### 191 独立双局挑战
+
+[191 的防守复查](https://github.com/boyi/junqi-ai/issues/415)针对已确认的工兵拆雷和后续接应。先在引擎目录运行 `python -B -m junqi.challenge191 --summary` 核验权重，再用 `python -B -m junqi.challenge191` 启动本机 18835 端口的棋手。在网页目录运行 `python3 -B -m deploy.private182 --version 191`，只开放本机 18836 上的 [191 换边挑战](http://127.0.0.1:18836/junqi/duel-191.html) 和对应的 `/junqi/191/api`。共享站点不转发该接口。
+
+远端部署时在个人电脑运行 `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18836:127.0.0.1:18836 HOST`，将 HOST 换成实际服务器名。两局使用同一标签页，每局单独选择是否参加。自愿记录默认保存在服务器的 `~/.local/state/junqi-ai/volunteers191`。自动化测试用另一套实例并指定临时 `JUNQI_STUDY` 目录。正式服务只用访客模式做自动检查。

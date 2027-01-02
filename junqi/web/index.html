@@ -911,12 +911,13 @@
       ["/duel-184.html", "184", "./184/api"],
       ["/duel-188.html", "188", "./188/api"],
       ["/duel-190.html", "190", "./190/api"],
+      ["/duel-191.html", "191", "./191/api"],
     ].find(([path]) => location.pathname.endsWith(path));
     const duelVersion = route ? route[1] : "061";
     const endpoint = route ? route[2] : "./api";
     const duelModel = "TACTIC-" + duelVersion;
     const duel = !!route || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
-    const longSearch = ["182", "184", "188", "190"].includes(duelVersion);
+    const longSearch = ["182", "184", "188", "190", "191"].includes(duelVersion);
     const preview = longSearch && location.hostname === "127.0.0.1";
     let gameOne = null;
     let optedIn = false;
