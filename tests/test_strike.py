@@ -350,3 +350,13 @@ def test_unknown_or_equal_intruder_is_not_a_guaranteed_capture(monkeypatch):
         elsewhere.conceded(v, old, (31, 32))
     with pytest.raises(ValueError):
         policy.Player(None, None, protect=True)
+
+
+def test_alternative_contact_accounts_for_mines_and_exchanges():
+    from scripts.strike_probe import can_take
+
+    assert can_take([9, 1], 11)
+    assert not can_take([9], 11)
+    assert not can_take([1, 9], 10)
+    assert not can_take([3, 4], 4)
+    assert can_take([3, 5], 4)

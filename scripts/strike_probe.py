@@ -11,10 +11,16 @@ from junqi._engine import Game
 from junqi.envs.game import private_setup, reconstruct
 from junqi.models import strike
 from junqi.search import strike_elsewhere
+from junqi.search.evidence import combat
 from scripts import reexposure_games as games
 from scripts import strike_rows
 
 CUTS = (0.5, 0.65, 0.8)
+
+
+def can_take(attackers, rank):
+    """A win must leave the attacker alive, including an engineer clearing a mine."""
+    return any(combat(r, rank) == 1 for r in attackers)
 
 
 def scan(search, model, source):
@@ -35,7 +41,7 @@ def scan(search, model, source):
             v = reconstruct(private_setup(board, 0), 0, first, line[:k])
             same = [v.board[x] for x, y in v.actions if y == old[1] and v.board[x] < 10]
             totals["same"] += bool(same)
-            totals["wins"] += any(a > target["rank"] for a in same)
+            totals["wins"] += can_take(same, target["rank"])
             totals["another"] += len(rows) > 1
             if fsum(model.predict((target["x"], target["p"]))[:6]) < 0.75:
                 continue
@@ -53,7 +59,7 @@ def scan(search, model, source):
                 if score >= cut:
                     stats["n"] += 1
                     stats["weak"] += target["rank"] <= 6
-                    stats["wins"] += v.board[x] > other
+                    stats["wins"] += combat(v.board[x], other) == 1
     return totals, thresholds
 
 
