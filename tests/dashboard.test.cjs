@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { JSDOM } = require("jsdom");
 
+const versions = ["114", "119", "140", "180", "182", "184"];
 const html = readFileSync("junqi/web/index.html", "utf8");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -35,7 +36,8 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false, dr
   async function respond(op, data, status = 200) {
     const req = requests.shift();
     assert.equal(req?.data.op, op);
-    assert.equal(req.url, query.startsWith("duel-182.html") ? "./182/api" : query.startsWith("duel-180.html") ? "./180/api" : query.startsWith("duel-140.html") ? "./140/api" : query.startsWith("duel-119.html") ? "./119/api" : query.startsWith("duel-114.html") ? "./114/api" : "./api");
+    const version = versions.find(v => query.startsWith(`duel-${v}.html`));
+    assert.equal(req.url, version ? `./${version}/api` : "./api");
     req.resolve({ ok: status === 200, status, json: async () => data });
     await flush();
   }
@@ -62,7 +64,9 @@ async function page(t, { query = "", models = ["TACTIC-001"], review = false, dr
     moved: Array(60).fill(false),
     events: [],
   };
-  if (!requests.length && ["duel.html", "duel-114.html", "duel-119.html", "duel-140.html", "duel-180.html", "duel-182.html"].includes(query)) return { el, requests };
+  if (!requests.length && (query === "duel.html" || versions.some(v => query === `duel-${v}.html`))) {
+    return { el, requests };
+  }
   const initial = requests[0].data;
   if (!review) {
     assert.equal(requests[0].data.model, el("model").value);
@@ -554,7 +558,7 @@ test("duel does not substitute a different opponent when 061 is missing", async 
   assert.match(el("notice").textContent, /没有 061/);
 });
 
-for (const version of ["114", "119", "140", "180", "182"]) {
+for (const version of versions) {
   test(`${version} keeps a separate browser ID and offers a fresh choice on the return leg`, async (t) => {
     const { el, requests, respond, base, initial } = await page(t, {
       query: `duel-${version}.html?duel=061&volunteer=true`, models: [...duelModels, `TACTIC-${version}`],
@@ -566,7 +570,7 @@ for (const version of ["114", "119", "140", "180", "182"]) {
     assert.equal(store.length, 0);
     const old = "b".repeat(32);
     store.setItem("junqi-volunteer", old);
-    const other = version === "119" ? "114" : "119";
+    const other = version === "184" ? "182" : version === "119" ? "114" : "119";
     store.setItem("junqi-volunteer-" + other, old);
     el("join").click();
     assert.equal(requests[0].data.volunteer, true);

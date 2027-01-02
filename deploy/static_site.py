@@ -9,8 +9,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 def backend_request(port, body):
     """One short-lived loopback request. Do not forward cookies or caller URLs."""
-    # 182 may resimulate the last move on several paired formations.
-    backend = HTTPConnection("127.0.0.1", port, timeout=45 if port == 18827 else 15)
+    # The two private challenges may resimulate multiple branches.
+    backend = HTTPConnection("127.0.0.1", port, timeout=45 if port in (18827, 18829) else 15)
     try:
         backend.request("POST", "/api", body, {"Content-Type": "application/json"})
         response = backend.getresponse()
@@ -121,6 +121,9 @@ class GameSite(SimpleHTTPRequestHandler):
             backend_port = 18827
         else:
             return self.send_error(404)
+        self.proxy_to(backend_port)
+
+    def proxy_to(self, backend_port):
         address, port = self.connection.getsockname()[:2]
         host = f"{address}:{port}"
         if (
