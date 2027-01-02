@@ -103,6 +103,7 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
         "184": (private182.Preview184, 18830),
         "188": (private182.Preview188, 18832),
         "190": (private182.Preview190, 18834),
+        "191": (private182.Preview191, 18836),
     }
     calls = []
 
@@ -127,7 +128,8 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
         assert request("POST", "/junqi/184/api")[0] == 404
         assert request("POST", "/junqi/188/api")[0] == 404
         assert request("POST", "/junqi/190/api")[0] == 404
-    assert calls == [18827, 18829, 18831, 18833]
+        assert request("POST", "/junqi/191/api")[0] == 404
+    assert calls == [18827, 18829, 18831, 18833, 18835]
 
 
 def test_preview_timeouts_allow_for_search():

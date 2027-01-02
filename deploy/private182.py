@@ -72,11 +72,18 @@ class Preview190(Preview):
     backend = 18833
 
 
+class Preview191(Preview):
+    page = "/junqi/duel-191.html"
+    api = "/junqi/191/api"
+    backend = 18835
+
+
 VERSIONS = {
     "182": (Preview, 18828),
     "184": (Preview184, 18830),
     "188": (Preview188, 18832),
     "190": (Preview190, 18834),
+    "191": (Preview191, 18836),
 }
 
 
