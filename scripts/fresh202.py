@@ -18,8 +18,8 @@ from scripts.save_worlds import Prefix
 SEED = 4501202
 
 
-def openings():
-    rng = Random(SEED)
+def openings(seed=SEED):
+    rng = Random(seed)
     for i, x in enumerate(STYLES):
         for j, y in enumerate(STYLES):
             b = deal(rng, "test", x, y)
@@ -27,8 +27,8 @@ def openings():
                 yield i * len(STYLES) + j, b, f
 
 
-def schedule():
-    rows = list(openings())
+def schedule(seed=SEED):
+    rows = list(openings(seed))
     halves = {h for _, b, _ in rows for h in fresh192.check.layout(b)}
     if len(rows) != 72 or len(halves) != 72:
         raise ValueError("duplicate test formation")
