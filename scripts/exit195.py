@@ -10,41 +10,48 @@ from scripts import cross193, fresh192, once192, open195, rail194, relay_trial
 from scripts.fresh192 import games
 
 
-def screen(own, f, line):
+def screen(own, f, line, proposal=bomb_exit.propose):
     mem = Memory(own, 0, f)
     for k, e in enumerate(line):
-        if (
-            not e[0]
-            and not e[3]
-            and bomb_exit.propose(mem.decision(), tuple(e[1:3])) is not None
-        ):
+        if not e[0] and not e[3] and proposal(mem.decision(), tuple(e[1:3])):
             return k
         mem.push(e)
 
 
 class Record:
-    def __init__(self):
-        self.player = bomb_exit.Player(rail194.Record().player)
+    def __init__(self, rule=bomb_exit):
+        self.cover = rule.Cover
+        self.player = rule.Player(rail194.Record().player)
         self.changes = []
 
     def step(self, own, seat, first, h, pending=None):
         a, post = self.player.step(own, seat, first, h, pending)
-        if isinstance(post, bomb_exit.Cover):
+        if isinstance(post, self.cover):
             self.changes.append((len(h), rotate(a, seat), pending, post))
         return a, post
 
 
-def play(job):
+class Independent:
+    """Construct a new player for each substitute at the first intervention."""
+
+    def __init__(self, rule):
+        self.rule = rule
+
+    def step(self, *args):
+        return self.rule.Player(rail194.Record().player).step(*args)
+
+
+def play(job, *, rule=bomb_exit, proposal=bomb_exit.propose):
     i, r, seat, vs140 = job
     b, f, h = games.orient(r["board"], r["first"], r["events"], seat)
     y = 1 - r["score"] if seat else r["score"]
-    t = screen(private_setup(b, 0), f, h)
+    t = screen(private_setup(b, 0), f, h, proposal)
     row = {"game": i, "seat": seat, "before": y, "score": y, "screen": t, "entries": []}
     if t is None:
         return row
 
     def make():
-        return Record(), games.ev.web.player if vs140 else rail194.Record()
+        return Record(rule), games.ev.web.player if vs140 else rail194.Record()
 
     line, z, a, w = games.verified(b, f, make)
     changes = a[0].changes
@@ -58,9 +65,9 @@ def play(job):
     if k < t or h[:k] != line[:k] or h[k] == line[k]:
         raise ValueError("misaligned intervention")
     for change in changes:
-        relay_trial.check(change, b, f, a[0].player)
-        if not z and len(line) <= change[0] + 6:
-            raise ValueError("three turn promise broken")
+        relay_trial.check(change, b, f, Independent(rule))
+        if not z and len(line) <= change[0] + 2 * (change[3].depth + 1):
+            raise ValueError("defence promise broken")
     row.update(score=z, entries=[c[0] for c in changes], tail=line[k:])
     return row
 
