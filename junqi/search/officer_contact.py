@@ -41,6 +41,16 @@ def consider(actor, v, m):
     outcomes = {combat(v.board[i], r) for r in g.known[j]}
     if g.danger or g.forced or g.probes or 2 not in outcomes or len(outcomes) < 2:
         return
+    quiet = relocate(actor, v, m, d)
+    if quiet is not None:
+        ev, rows = beliefs(actor.search, v)
+        return Option(m, quiet, tuple(encode(v, ev, rows, m)))
+
+
+def relocate(actor, v, m, d):
+    """Select the highest-prior immediate shelter passing the defence checks."""
+    g = d.guard
+    i = m[0]
     legal = choices(v, guard=g)
     if m not in legal:
         return
@@ -61,8 +71,7 @@ def consider(actor, v, m):
     pi = dict(zip(v.actions, neural_prior(actor, v), strict=True))
     for quiet in sorted(safe, key=lambda a: (-pi[a], a)):
         if horizon.permit(v, g, (m, quiet)):
-            ev, rows = beliefs(actor.search, v)
-            return Option(m, quiet, tuple(encode(v, ev, rows, m)))
+            return quiet
 
 
 def avoid(p):
@@ -92,6 +101,8 @@ class Trial:
 class Player:
     """Use a new player for each match and physical seat, sharing only weights."""
 
+    propose = staticmethod(consider)
+
     def __init__(self, base, decide):
         self.base = base
         self.decide = decide
@@ -109,7 +120,7 @@ class Player:
         ):
             return a, post
         v = reconstruct(own, seat, f, h)
-        proposal = consider(self.base.actor, v, rotate(a, seat))
+        proposal = self.propose(self.base.actor, v, rotate(a, seat))
         if proposal is not None:
             self.trial = Trial(v, proposal, pending, post)
             if self.decide(proposal):

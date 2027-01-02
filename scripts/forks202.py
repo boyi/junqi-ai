@@ -15,8 +15,8 @@ from scripts.fresh202 import branch, openings
 
 
 class Observer:
-    def __init__(self):
-        self.policy = Player(player(), lambda option: False)
+    def __init__(self, policy=Player):
+        self.policy = policy(player(), lambda option: False)
         self.plans = {}
 
     def step(self, own, s, f, h, pending):
@@ -25,11 +25,11 @@ class Observer:
         return m, post
 
 
-def verify(trial, f, h):
+def verify(trial, f, h, factory=Player):
     new, plan = trial.alternate()
     for b in draws(trial.v, 2, 20222 + len(h)):
         for own, s, first, raw in unchanged(trial.v, b, f, h):
-            policy = Player(player(), lambda option: True)
+            policy = factory(player(), lambda option: True)
             decision = policy.step(own, s, first, raw, trial.pending)
             if policy.trial != trial or decision != (rotate(new, s), plan):
                 raise ValueError("changed intervention, features or plan")
@@ -43,7 +43,7 @@ def resume(b, f, line, trace, other):
     h = line[:k]
     if line[k][:3] != [0, *trial.option.attack] or f != k % 2:
         raise ValueError("incorrect intervention")
-    verify(trial, f, h)
+    verify(trial, f, h, type(trace.policy))
     m, state = trial.alternate()
     g = Game(b, f)
     for e in h:
@@ -61,9 +61,9 @@ def resume(b, f, line, trace, other):
     return {"ply": k + 1, "option": asdict(trial.option), "tail": tail, "score": 1 - y}
 
 
-def run(job):
+def run(job, policy=Player):
     i, b, f = job
-    h, y, a, z = games.verified(b, f, lambda: (Observer(), Observer()))
+    h, y, a, z = games.verified(b, f, lambda: (Observer(policy), Observer(policy)))
     choices = []
     for s in (0, 1):
         if a[s].plans != z[s].plans or a[s].policy.trial != z[s].policy.trial:
