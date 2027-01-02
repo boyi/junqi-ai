@@ -63,7 +63,7 @@ def test_occupied_camps_and_rail_blocking():
     for idx, (starts, cells) in enumerate(pace.edges(occupied)):
         assert not CAMPS.intersection(cells)
         for i in BASES:
-            assert list(cells[starts[i] : starts[i] + 1]) == [60]
+            assert list(cells[starts[i] : starts[i + 1]]) == [60]
         if idx == 1:
             destinations = cells[starts[5] : starts[6]]
             assert 15 in destinations and 20 not in destinations
