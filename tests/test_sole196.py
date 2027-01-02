@@ -167,3 +167,31 @@ def test_trace_the_same_exchange_partner_before_the_rail_move(back, cell, size, 
     result = proof196.certificate(d, cell, ranks, depth)
     assert len(result) == size and all(result.values())
     assert result[old] == depth
+
+
+@pytest.mark.parametrize(
+    "ours,source,enemy,threat",
+    [
+        (10, 46, 2, True),  # A platoon can trade with our last bomb.
+        (6, 46, 2, False),
+        (6, 46, 6, True),
+        (10, 46, 10, False),  # Only non-bomb attackers qualify here.
+        (10, 39, 2, False),  # A railway turn requires an engineer.
+        (10, 39, 1, True),
+    ],
+)
+def test_local_gate_checks_bomb_trades_and_actual_geometry(
+    monkeypatch, ours, source, enemy, threat
+):
+    v, _, _, _, old = trap196.case(79)
+    # Isolate the final filter from the safety search and army counts.
+    board = list(v.board)
+    board[old[0]] = ours
+    candidate = replace(v, board=tuple(board))
+    safe = {(48, 53)}
+    d = SimpleNamespace(
+        guard=SimpleNamespace(known={source: {enemy}}), check=lambda *args: set()
+    )
+    monkeypatch.setattr(last_exit, "options", lambda *args: safe)
+    monkeypatch.setattr(last_exit, "Defence", lambda _: d)
+    assert last_exit.local(candidate, old) == (safe if threat else set())

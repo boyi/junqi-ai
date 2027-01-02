@@ -6,6 +6,7 @@ from junqi.search import blockade, intercept, mine_guard, rail_escape
 from junqi.search.advance140 import State
 from junqi.search.attack import prove
 from junqi.search.endgame import terminal_moves
+from junqi.search.evidence import combat
 from junqi.search.guard import after
 from junqi.search.paired_reply import check
 from junqi.search.rescue import Defence
@@ -52,7 +53,7 @@ def local(v, old):
     b = after(list(v.board), i, j)
     for x, ranks in d.guard.known.items():
         for rank in ranks:
-            if not v.board[i] <= rank <= 9:
+            if not 1 <= rank <= 9 or combat(rank, v.board[i]) not in (1, 3):
                 continue
             board = b.copy()
             board[x] = -rank
