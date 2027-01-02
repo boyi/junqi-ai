@@ -124,6 +124,9 @@ def estimates(search, sims):
 class Search:
     """Paired root alternatives, sampled replies, then a second own decision."""
 
+    # Optional per-instance experiment. Never pass sampled armies or referee state.
+    root_adjustment = None
+
     @staticmethod
     def shortlist(v, ranked):
         return sorted(ranked, key=lambda a: (-round(ranked[a], 6), a))[:3]
@@ -1078,6 +1081,8 @@ class Search:
                 evaluate(actor, sims, tree)
             self.backup(sims, early)
         q = {a: root.total[a] / root.visits[a] for a in choices}
+        if self.root_adjustment is not None:
+            q = self.root_adjustment(actor, v, prior, weights, q)
         baseline = sum(q.values()) / len(q)
         for a in choices:
             weights[a] *= exp(7 * (q[a] - baseline))
