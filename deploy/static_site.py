@@ -86,6 +86,7 @@ class GameSite(SimpleHTTPRequestHandler):
     challenge114 = False
     challenge119 = False
     challenge140 = False
+    challenge180 = False
     protocol_version = "HTTP/1.1"
     timeout = 60
     disable_nagle_algorithm = True
@@ -112,6 +113,8 @@ class GameSite(SimpleHTTPRequestHandler):
             backend_port = 18823
         elif self.challenge140 and self.path == "/junqi/140/api":
             backend_port = 18824
+        elif self.challenge180 and self.path == "/junqi/180/api":
+            backend_port = 18825
         else:
             return self.send_error(404)
         address, port = self.connection.getsockname()[:2]
@@ -165,10 +168,12 @@ if __name__ == "__main__":
     parser.add_argument("--challenge-114", action="store_true")
     parser.add_argument("--challenge-119", action="store_true")
     parser.add_argument("--challenge-140", action="store_true")
+    parser.add_argument("--challenge-180", action="store_true")
     args = parser.parse_args()
     GameSite.challenge114 = args.challenge_114
     GameSite.challenge119 = args.challenge_119
     GameSite.challenge140 = args.challenge_140
+    GameSite.challenge180 = args.challenge_180
     handler = partial(GameSite, directory=args.directory)
     with ThreadingHTTPServer((args.bind, args.port), handler) as site:
         site.serve_forever()
