@@ -16,6 +16,8 @@ from junqi.search.sampling import Sampler, opening, supported
 from junqi.search.tree import Simulation
 from junqi.training.branches import finish
 
+BATCH_SIZE = 12
+
 
 def worlds(v, e, rows, count, seed):
     """Mix neural estimates with uniform support, then enforce the army stock."""
@@ -70,7 +72,7 @@ def features(actor, v, old, offer):
         return fsum(rows[x].get(1, 0.0) for x in cells)
 
     alt = offer.move
-    scores = rollout(actor, v, [old, alt], worlds(v, e, rows, 12, 19721))
+    scores = rollout(actor, v, [old, alt], worlds(v, e, rows, BATCH_SIZE, 19721))
     return [
         len(v.history) / 100,
         int(v.board[i] == 10),
@@ -117,11 +119,16 @@ def pick(scores, offers):
         raise ValueError("two matched batches required")
 
     def rank(k):
-        gains = [row[k + 1] - row[0] for row in scores]
-        return min(gains), fsum(gains)
+        # Every score is the mean of BATCH_SIZE games worth 0, 1 or 2
+        # half-points. Recover the integers before subtracting or breaking ties.
+        gains = [
+            round(row[k + 1] * (2 * BATCH_SIZE)) - round(row[0] * (2 * BATCH_SIZE))
+            for row in scores
+        ]
+        return min(gains), sum(gains)
 
     winner = max(range(len(offers)), key=rank)
-    if rank(winner)[0] > 0 and rank(winner)[1] >= 2 / 12 - 1e-9:
+    if rank(winner)[0] > 0 and rank(winner)[1] >= 4:
         return offers[winner]
 
 
@@ -141,7 +148,7 @@ def select(actor, v, old):
     rows = belief(actor.search, v, e, supported(e))
     actions = [old] + [o.move for o in candidates]
     trials = [
-        rollout(actor, v, actions, worlds(v, e, rows, 12, seed))
+        rollout(actor, v, actions, worlds(v, e, rows, BATCH_SIZE, seed))
         for seed in (19721, 19722)
     ]
     return pick(trials, candidates)

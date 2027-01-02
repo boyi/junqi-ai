@@ -101,6 +101,17 @@ def test_require_repeatable_improvement_and_control_the_worst_batch():
         est.pick([[0.5, 0.7]], ["a"])
 
 
+def test_equal_minimum_uses_total_half_points_then_prior_order():
+    names = ["A", "B"]
+    # Both candidates guarantee one point, despite different floating baselines.
+    assert est.pick([[5 / 12, 6 / 12, 7 / 12], [6 / 12, 1, 7 / 12]], names) == "A"
+    assert est.pick([[5 / 12, 6 / 12, 7 / 12], [6 / 12, 8 / 12, 7 / 12]], names) == "A"
+    assert est.pick([[5 / 12, 6 / 12, 1], [6 / 12, 8 / 12, 7 / 12]], names) == "B"
+    # Exactly two points total including a half-point in the weaker batch.
+    assert est.pick([[5 / 12, 5.5 / 12], [6 / 12, 7.5 / 12]], ["A"]) == "A"
+    assert est.pick([[5 / 12, 5.5 / 12], [6 / 12, 7 / 12]], ["A"]) is None
+
+
 def test_fit_requires_whole_training_groups_and_constant_features_are_finite():
     x = np.array([[0, 1], [0, 2], [0, 3]], dtype=float)
     model = learn197.ridge(x, np.array([-1, 0, 1]), 4)
