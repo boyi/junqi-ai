@@ -33,6 +33,7 @@ LINEUP = ("177",)
 STRIKE = ("178",)
 ASSIGN = ("179",)
 ENCIRCLE = ("180",)
+MINE_GUARD = ("181",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -67,6 +68,7 @@ def jobs(group=TEST):
         STRIKE,
         ASSIGN,
         ENCIRCLE,
+        MINE_GUARD,
     ):
         raise ValueError("unknown cohort")
     margin_games.layouts(
@@ -89,6 +91,7 @@ def jobs(group=TEST):
         STRIKE,
         ASSIGN,
         ENCIRCLE,
+        MINE_GUARD,
     )
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
@@ -175,6 +178,9 @@ if __name__ == "__main__":
     cohort.add_argument("--assign", dest="group", action="store_const", const=ASSIGN)
     cohort.add_argument(
         "--encircle", dest="group", action="store_const", const=ENCIRCLE
+    )
+    cohort.add_argument(
+        "--mine-guard", dest="group", action="store_const", const=MINE_GUARD
     )
     p.set_defaults(group=TEST)
     args = p.parse_args()
