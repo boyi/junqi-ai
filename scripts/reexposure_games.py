@@ -31,6 +31,7 @@ DISTILL = ("175",)
 CAMP = ("176",)
 LINEUP = ("177",)
 STRIKE = ("178",)
+ASSIGN = ("179",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -63,6 +64,7 @@ def jobs(group=TEST):
         CAMP,
         LINEUP,
         STRIKE,
+        ASSIGN,
     ):
         raise ValueError("unknown cohort")
     margin_games.layouts(
@@ -83,6 +85,7 @@ def jobs(group=TEST):
         CAMP,
         LINEUP,
         STRIKE,
+        ASSIGN,
     )
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
@@ -166,6 +169,7 @@ if __name__ == "__main__":
     cohort.add_argument("--distill", dest="group", action="store_const", const=DISTILL)
     cohort.add_argument("--lineup", dest="group", action="store_const", const=LINEUP)
     cohort.add_argument("--strike", dest="group", action="store_const", const=STRIKE)
+    cohort.add_argument("--assign", dest="group", action="store_const", const=ASSIGN)
     p.set_defaults(group=TEST)
     args = p.parse_args()
     write(args.output, args.workers, reference, jobs(args.group))
