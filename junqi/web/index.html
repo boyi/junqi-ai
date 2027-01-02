@@ -904,10 +904,11 @@
     const is114 = location.pathname.endsWith("/duel-114.html");
     const is119 = location.pathname.endsWith("/duel-119.html");
     const is140 = location.pathname.endsWith("/duel-140.html");
-    const duelVersion = is140 ? "140" : is119 ? "119" : is114 ? "114" : "061";
-    const endpoint = is140 ? "./140/api" : is119 ? "./119/api" : is114 ? "./114/api" : "./api";
+    const is180 = location.pathname.endsWith("/duel-180.html");
+    const duelVersion = is180 ? "180" : is140 ? "140" : is119 ? "119" : is114 ? "114" : "061";
+    const endpoint = is180 ? "./180/api" : is140 ? "./140/api" : is119 ? "./119/api" : is114 ? "./114/api" : "./api";
     const duelModel = "TACTIC-" + duelVersion;
-    const duel = is140 || is119 || is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
+    const duel = is180 || is140 || is119 || is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
     let gameOne = null;
     let optedIn = false;
     const pointsFor = (s) => winner(s) === 2 ? 0.5 : Number(winner(s) === s.side);
@@ -1357,7 +1358,7 @@
       optedIn = false;
       if (!participate) return request("begin");
       // Create a browser code only after explicit consent. Never reuse a match token.
-      const key = is114 || is119 || is140 ? "junqi-volunteer-" + duelVersion : "junqi-volunteer";
+      const key = is114 || is119 || is140 || is180 ? "junqi-volunteer-" + duelVersion : "junqi-volunteer";
       try {
         let participant = window.localStorage.getItem(key);
         if (!/^[a-f0-9]{32}$/.test(participant)) {
