@@ -46,6 +46,17 @@ def test_private_features_without_enemy_and_after_reflection(ply):
             assert race207.Position(policy.reconstruct(*args)).row(m) == z
 
 
+@pytest.mark.parametrize(
+    "options,expected", [({1, 2, 10}, 0), ({2, 11}, 0), ({2, 7, 11}, 1), ({9}, 1)]
+)
+def test_mobile_high_rank_requires_an_actual_candidate(options, expected):
+    b = [0] * 60
+    b[20] = -min(options)
+    moves = [(20, 21), (20, 25)]
+    row = race207.forces(b, {20: frozenset(options)}, 1, {56}, moves, moves)
+    assert row[18] == expected
+
+
 def test_unmasked_enemy_and_invalid_proposals_are_rejected():
     v, m = view(45)
     b = list(v.board)

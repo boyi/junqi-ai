@@ -100,7 +100,7 @@ def forces(b, ranks, side, flags, possible, ordinary):
         sum(1 in ranks[i] for i in mobile),
         sum(10 in ranks[i] for i in mobile),
         sum(max(ranks[i]) < 10 and min(ranks[i]) >= 6 for i in mobile),
-        sum(min(ranks[i]) <= 9 and max(ranks[i]) >= 7 for i in mobile),
+        sum(not ranks[i].isdisjoint((7, 8, 9)) for i in mobile),
         len(near),
         len(touches),
         len(hits),
