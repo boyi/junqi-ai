@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from junqi.models.battle202 import WIDTH, Forecast, load
+from junqi.models.battle202 import WIDTH, Forecast, load, pack
 from scripts.fit200 import FILES
 
 
@@ -72,7 +72,7 @@ def train(source):
         if value < best[0]:
             best = value, epoch, copy.deepcopy(net)
     print("selected", best[:2])
-    values = {name: t.tolist() for name, t in best[2].state_dict().items()}
+    values = pack(best[2])
     if nll(load(values), *dev) != best[0]:
         raise ValueError("different restored predictions")
     return values

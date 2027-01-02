@@ -68,7 +68,14 @@ def test_zeros_and_checkpoint():
     y = model.load(d)(x)
     assert torch.equal(y.isneginf(), x[:, :4] == 0)
     assert (y.exp() <= x[:, :4] * np.exp(4)).all()
-    d["net.4.bias"][0] = float("nan")
+    assert model.pack(model.load(d)) == d
+    d["net.4.bias"]["shape"] = [2, 2]
+    with pytest.raises(ValueError, match="shape"):
+        model.load(d)
+    net = model.Forecast()
+    with torch.no_grad():
+        net.net[-1].bias[0] = float("nan")
+    d = model.pack(net)
     with pytest.raises(ValueError, match="nonfinite"):
         model.load(d)
 

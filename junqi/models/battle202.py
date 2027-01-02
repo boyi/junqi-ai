@@ -1,7 +1,9 @@
 """Forecast a contact and its immediate counterattack, from a single observer."""
 
+from base64 import b64decode, b64encode
 from math import prod
 
+import numpy as np
 import torch
 from torch import nn
 
@@ -149,14 +151,30 @@ class Forecast(nn.Module):
         return (p.clamp_min(1e-9).log() + shift).masked_fill(p == 0, -torch.inf)
 
 
+def pack(model):
+    """Portable, lossless float32 checkpoint. Each tensor is little-endian, C order."""
+    return {
+        name: {
+            "shape": list(t.shape),
+            "f32le": b64encode(t.cpu().numpy().astype("<f4").tobytes()).decode("ascii"),
+        }
+        for name, t in model.state_dict().items()
+    }
+
+
 def load(values):
     model = Forecast()
-    model.load_state_dict(
-        {
-            name: torch.tensor(array, dtype=torch.float32)
-            for name, array in values.items()
-        }
-    )
-    if not all(torch.isfinite(p).all() for p in model.parameters()):
-        raise ValueError("nonfinite parameters")
+    state = model.state_dict()
+    if values.keys() != state.keys():
+        raise ValueError("different parameters")
+    for name, t in state.items():
+        entry = values[name]
+        data = b64decode(entry["f32le"], validate=True)
+        if entry["shape"] != list(t.shape) or len(data) != t.numel() * 4:
+            raise ValueError("wrong parameter shape")
+        a = np.frombuffer(data, dtype="<f4").astype(np.float32, copy=True)
+        if not np.isfinite(a).all():
+            raise ValueError("nonfinite parameters")
+        state[name] = torch.from_numpy(a).view_as(t)
+    model.load_state_dict(state)
     return model.eval()
