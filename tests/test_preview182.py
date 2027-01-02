@@ -139,3 +139,30 @@ def test_preview_timeouts_allow_for_search():
             connect.assert_called_with("127.0.0.1", handler.backend, timeout=45)
         static_site.backend_request(18824, b"{}")
         connect.assert_called_with("127.0.0.1", 18824, timeout=15)
+
+
+def test_shared_191_is_opt_in_and_preserves_older_games(monkeypatch):
+    class Shared(static_site.GameSite):
+        challenge114 = challenge119 = challenge140 = True
+
+    calls = []
+
+    def forward(port, body):
+        calls.append(port)
+        return 200, b"{}"
+
+    monkeypatch.setattr(static_site, "forward", forward)
+    path = "/junqi/191/api"
+    with running(Shared) as request:
+        assert request("POST", path)[0] == 404
+        Shared.challenge191 = True
+        for suffix in ("/", "?v=140"):
+            assert request("POST", path + suffix)[0] == 404
+        for version in ("180", "182", "184", "188", "190"):
+            assert request("POST", f"/junqi/{version}/api")[0] == 404
+        assert request("POST", path, Origin="http://example.invalid")[0] == 403
+        assert request("POST", path, Host="example.invalid")[0] == 403
+        for prefix in ("", "114/", "119/", "140/", "191/"):
+            status, headers, _ = request("POST", f"/junqi/{prefix}api")
+            assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert calls == [18821, 18822, 18823, 18824, 18835]
