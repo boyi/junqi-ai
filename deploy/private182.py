@@ -60,7 +60,17 @@ class Preview184(Preview):
     backend = 18829
 
 
-VERSIONS = {"182": (Preview, 18828), "184": (Preview184, 18830)}
+class Preview188(Preview):
+    page = "/junqi/duel-188.html"
+    api = "/junqi/188/api"
+    backend = 18831
+
+
+VERSIONS = {
+    "182": (Preview, 18828),
+    "184": (Preview184, 18830),
+    "188": (Preview188, 18832),
+}
 
 
 if __name__ == "__main__":
