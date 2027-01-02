@@ -1,0 +1,12 @@
+{
+  "model": "TACTIC-190",
+  "retry": false,
+  "sha256": {
+    "junqi/web/tactic061.pt": "d61518330164f9bc18496752a6c3a441d0afc242e1fd48899599407f78bf21c8",
+    "configs/finish113.json": "b9b4083feda4b5edc8a0974478be887918b5f78930e52b5391bdfc3ea8067a27",
+    "configs/breakthrough114.json": "9727108efe2bda0bd5b86dc90128c9292a4f94b32412e1cff0ce2dd6e1a8bf58",
+    "experiments/choice119.pt": "75a96148da6a5d33651ed40b75e468523fcfaad7db336232678c50281b071e72",
+    "configs/signal187.json": "4867833f6fa9dc5511588169ce9a86094c5da51b0e927f3f71ff46d09d27a6d7",
+    "configs/cover186.json": "9a236d8c21fe3df605af1eaa9a6cda2e3f47efd857c7bbd04e91a605adffe4de"
+  }
+}
