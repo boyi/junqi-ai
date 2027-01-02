@@ -398,6 +398,7 @@
       overflow: hidden;
     }
     #duelPanel p { margin: 0; }
+    .duel #duelOpponent::before { content: "AI "; }
     #duelPanel .duelHead { background: #e2eadf; padding: 13px 16px; }
     #duelRound { font: bold 22px "Songti SC", serif; }
     #duelScore { display: flex; align-items: center; gap: 9px; font-weight: 600; }
@@ -901,14 +902,18 @@
     const challenges = ["TACTIC-016", "TACTIC-014", "TACTIC-012", "TACTIC-010", "TACTIC-008", ...experimental];
     let trial = null;
     let challenge = null;
-    const is114 = location.pathname.endsWith("/duel-114.html");
-    const is119 = location.pathname.endsWith("/duel-119.html");
-    const is140 = location.pathname.endsWith("/duel-140.html");
-    const is180 = location.pathname.endsWith("/duel-180.html");
-    const duelVersion = is180 ? "180" : is140 ? "140" : is119 ? "119" : is114 ? "114" : "061";
-    const endpoint = is180 ? "./180/api" : is140 ? "./140/api" : is119 ? "./119/api" : is114 ? "./114/api" : "./api";
+    const route = [
+      ["/duel-114.html", "114", "./114/api"],
+      ["/duel-119.html", "119", "./119/api"],
+      ["/duel-140.html", "140", "./140/api"],
+      ["/duel-180.html", "180", "./180/api"],
+      ["/duel-182.html", "182", "./182/api"],
+    ].find(([path]) => location.pathname.endsWith(path));
+    const duelVersion = route ? route[1] : "061";
+    const endpoint = route ? route[2] : "./api";
     const duelModel = "TACTIC-" + duelVersion;
-    const duel = is180 || is140 || is119 || is114 || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
+    const duel = !!route || location.pathname.endsWith("/duel.html") || new URLSearchParams(location.search).get("duel") === "061";
+    const preview = duelVersion === "182" && location.hostname === "127.0.0.1";
     let gameOne = null;
     let optedIn = false;
     const pointsFor = (s) => winner(s) === 2 ? 0.5 : Number(winner(s) === s.side);
@@ -956,9 +961,9 @@
       document.documentElement.classList.add("duel");
       document.title = "两局换边挑战 · 双人暗棋 " + duelVersion;
       $("duelOpponent").textContent = duelVersion;
-      if (location.protocol === "http:") $("disclosure").textContent += "当前连接未加密。";
-      $("duelHome").hidden = false;
-      $("examples140").hidden = !is140;
+      if (!preview && location.protocol === "http:") $("disclosure").textContent += "当前连接未加密。";
+      $("duelHome").hidden = preview;
+      $("examples140").hidden = duelVersion !== "140";
       $("duelPanel").append($("play"));
       window.addEventListener("resize", placeDuel);
     }
@@ -1063,7 +1068,7 @@
         : "";
     }
     async function api(data, controller = new AbortController()) {
-      const timer = setTimeout(() => controller.abort(), 12000);
+      const timer = setTimeout(() => controller.abort(), duelVersion === "182" ? 50000 : 12000);
       try {
         const res = await fetch(endpoint, {
           method: "POST",
@@ -1358,7 +1363,7 @@
       optedIn = false;
       if (!participate) return request("begin");
       // Create a browser code only after explicit consent. Never reuse a match token.
-      const key = is114 || is119 || is140 || is180 ? "junqi-volunteer-" + duelVersion : "junqi-volunteer";
+      const key = route ? "junqi-volunteer-" + duelVersion : "junqi-volunteer";
       try {
         let participant = window.localStorage.getItem(key);
         if (!/^[a-f0-9]{32}$/.test(participant)) {
