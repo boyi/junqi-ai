@@ -140,6 +140,9 @@ class Player:
         self.all_arrivals = all_arrivals
         self.actor = base.base.actor
 
+    def entry(self, v, old):
+        return options(v, old, all_arrivals=self.all_arrivals)
+
     @torch.no_grad()
     def step(self, own, seat, first, h, pending=None):
         duty = pending if isinstance(pending, Pending) else None
@@ -168,7 +171,7 @@ class Player:
             if committed(state) or committed(post):
                 return move, post
             v = reconstruct(own, seat, first, h)
-            pool = options(v, old, all_arrivals=self.all_arrivals)
+            pool = self.entry(v, old)
             if not pool:
                 return move, post
             new = choose(self.actor, v, pool)

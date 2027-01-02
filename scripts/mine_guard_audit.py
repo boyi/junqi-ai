@@ -60,8 +60,8 @@ def defend(s, m, depth):
     return counts
 
 
-def verify(v, old, move):
-    chosen = mine_guard.options(v, old)
+def verify(v, old, move, *, options=mine_guard.options):
+    chosen = options(v, old)
     if move not in chosen:
         raise ValueError("not a certified candidate")
     source = v.history[-1][2]
@@ -96,7 +96,7 @@ def verify(v, old, move):
     for rank in ranks:
         b = rail_check.sample(v, source, rank)
         for args in unchanged(v, b, history[0][0], history):
-            if mine_guard.options(reconstruct(*args), old) != chosen:
+            if options(reconstruct(*args), old) != chosen:
                 raise ValueError("hidden rank or seat changed options")
     counts = defend(s, move, 3)
     if counts is None:
