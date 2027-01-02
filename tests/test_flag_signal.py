@@ -9,7 +9,7 @@ import pytest
 from junqi import challenge119
 from junqi.envs.game import bucket, reconstruct
 from junqi.formation_pool import SPLITS
-from scripts import flag_signal as signal
+from junqi.models import flag_signal as signal
 from scripts import flag_signal_fit as fit
 from scripts import flag_signal_games as schedule
 from scripts import flag_signal_guard as guard

@@ -10,10 +10,13 @@ TAG = "TACTIC-184"
 
 def load(root=challenge114.ROOT):
     path, trial = challenge119.load_choice(root, TAG, "challenge184.json")
-    predictor = AdvancePlayer(trial.player)
+    return path, PlannedTrial(wrap(trial.player), trial.digest)
+
+
+def wrap(player):
+    predictor = AdvancePlayer(player)
     base = unblock.Player(encircle.Player(predictor))
-    player = pursuit_check.Player(base, predictor, mode="double")
-    return path, PlannedTrial(player, trial.digest)
+    return pursuit_check.Player(base, predictor, mode="double")
 
 
 def report(trial):

@@ -5,16 +5,14 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
-from random import Random
 
 import torch
 
 from junqi.challenge119 import reverse
 from junqi.envs.game import private_setup, reconstruct
+from junqi.models.flag_signal import draws, public
 from junqi.search import route_attack as route
-from junqi.search.evidence import Evidence
-from junqi.search.sampling import Sampler, opening
-from junqi.search.tree import Simulation
+from junqi.search.sampling import opening
 from scripts import route_cases, route_check, route_pressure, route_report
 
 arena = route_report.arena
@@ -33,11 +31,6 @@ class Resume:
         return self.player.step(own, side, first, events, state)
 
 
-def public(v):
-    # Drop the friendly rank appended to each private history entry.
-    return [list(e[:4] + e[5:]) for e in v.history]
-
-
 @lru_cache(None)
 def restore(v, first, seat):
     base, _ = arena.controller("119")
@@ -52,18 +45,6 @@ def restore(v, first, seat):
         if m != tuple(h[k][1:3]):
             raise ValueError("prefix changed during restoration")
     return state
-
-
-def draws(view, n, seed):
-    rng = Random(seed)
-    sampler = Sampler(Evidence(view.history, stable_sampling=True), [[1] * 12] * 25)
-    for _ in range(n):
-        b = opening(view)
-        for cell, rank in sampler.draw(rng).items():
-            b[cell] = -rank
-        if Simulation(b, view.history).decision() != view:
-            raise ValueError("different public prefix")
-        yield b
 
 
 @torch.no_grad()

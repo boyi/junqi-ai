@@ -7,10 +7,11 @@ from pathlib import Path
 
 import torch
 
+from junqi.models import flag_signal
 from junqi.models import headquarters as hq
 from junqi.search.matched import fast
-from scripts import flag_signal, flag_signal_rows, hq_model
 from scripts import flag_signal_fit as fit
+from scripts import flag_signal_rows, hq_model
 from scripts.flag_location_rows import games, swap
 from scripts.route_variants import draws
 
