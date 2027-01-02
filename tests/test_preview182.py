@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from threading import Thread
+from unittest.mock import patch
 
 from deploy import private182, static_site
 
@@ -127,3 +128,12 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
         assert request("POST", "/junqi/188/api")[0] == 404
         assert request("POST", "/junqi/190/api")[0] == 404
     assert calls == [18827, 18829, 18831, 18833]
+
+
+def test_preview_timeouts_allow_for_search():
+    with patch.object(static_site, "HTTPConnection") as connect:
+        for handler, _ in private182.VERSIONS.values():
+            static_site.backend_request(handler.backend, b"{}")
+            connect.assert_called_with("127.0.0.1", handler.backend, timeout=45)
+        static_site.backend_request(18824, b"{}")
+        connect.assert_called_with("127.0.0.1", 18824, timeout=15)
