@@ -12,7 +12,9 @@ HTML = Path(__file__).resolve().parents[1] / "junqi/web/index.html"
 
 
 class Preview(GameSite):
-    challenge182 = True
+    page = PAGE
+    api = "/junqi/182/api"
+    backend = 18827
 
     def log_message(self, *args):
         pass
@@ -30,11 +32,11 @@ class Preview(GameSite):
         # Both GET and HEAD use this method. Never call the file handler.
         if self.path in ("/", "/junqi/"):
             self.send_response(302)
-            self.send_header("Location", PAGE)
+            self.send_header("Location", self.page)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return None
-        if self.path != PAGE:
+        if self.path != self.page:
             return self.send_error(404)
         body = HTML.read_bytes()
         self.send_response(200)
@@ -47,14 +49,26 @@ class Preview(GameSite):
         return BytesIO(body)
 
     def do_POST(self):
-        if self.path != "/junqi/182/api":
+        if self.path != self.api:
             return self.send_error(404)
-        super().do_POST()
+        self.proxy_to(self.backend)
+
+
+class Preview184(Preview):
+    page = "/junqi/duel-184.html"
+    api = "/junqi/184/api"
+    backend = 18829
+
+
+VERSIONS = {"182": (Preview, 18828), "184": (Preview184, 18830)}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=18828)
+    parser.add_argument("--version", choices=VERSIONS, default="182")
+    parser.add_argument("--port", type=int)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Preview) as http:
+    site, default_port = VERSIONS[args.version]
+    port = default_port if args.port is None else args.port
+    with ThreadingHTTPServer(("127.0.0.1", port), site) as http:
         http.serve_forever()

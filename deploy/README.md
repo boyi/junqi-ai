@@ -95,3 +95,9 @@ python3 deploy/static_site.py 8080 --bind 127.0.0.1 --directory "$site"
 5. 在引擎目录和同一报名目录下运行 `python -B -m junqi.challenge182 --summary` 核验完局和换边统计。只分享汇总。独立入口停用时先等在途棋局结束，然后关闭预览和引擎进程，保留自愿记录。
 
 共享站点的 `--challenge-182` 是独立开关，默认关闭。开启时只增加 `POST /junqi/182/api`，对局页需单独发布为 `/junqi/duel-182.html`。本机预览不需要该开关。
+
+### 184 独立双局挑战
+
+在[引擎 184](https://github.com/boyi/junqi-ai/pull/396) 的目录核对 `python -B -m junqi.challenge184 --summary`，再运行 `python -B -m junqi.challenge184`，回环端口 18829。正式自愿记录目录为 `~/.local/state/junqi-ai/volunteers184`，临时报名测试必须指定不同的 `JUNQI_STUDY`。
+
+在网站目录用 `python3 -B -m deploy.private182 --version 184` 提供[本机 184 挑战页](http://127.0.0.1:18830/junqi/duel-184.html)。远端运行时可用 `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18830:127.0.0.1:18830 HOST`。每个实例仅提供指定版本的页面和接口。省略版本仍是 182。两者可以同时运行，不会给共享代理或首页增加 184 入口。不同端口使用各自的布局和浏览器编号。请在同一个标签页完成两局，分别选择是否参加评估。
