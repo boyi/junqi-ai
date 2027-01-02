@@ -101,6 +101,7 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
         "182": (private182.Preview, 18828),
         "184": (private182.Preview184, 18830),
         "188": (private182.Preview188, 18832),
+        "190": (private182.Preview190, 18834),
     }
     calls = []
 
@@ -124,4 +125,5 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
     with running(static_site.GameSite) as request:
         assert request("POST", "/junqi/184/api")[0] == 404
         assert request("POST", "/junqi/188/api")[0] == 404
-    assert calls == [18827, 18829, 18831]
+        assert request("POST", "/junqi/190/api")[0] == 404
+    assert calls == [18827, 18829, 18831, 18833]

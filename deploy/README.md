@@ -107,3 +107,11 @@ python3 deploy/static_site.py 8080 --bind 127.0.0.1 --directory "$site"
 先在[引擎 188](https://github.com/boyi/junqi-ai/pull/407) 目录核对 `python -B -m junqi.challenge188 --summary`，再用 `python -B -m junqi.challenge188` 仅监听本机 18831。自愿评估单独存放在 `~/.local/state/junqi-ai/volunteers188`。自动化对局用独立实例和临时 `JUNQI_STUDY`，不得混入真人样本。
 
 在网站目录运行 `python3 -B -m deploy.private182 --version 188`，打开[本机 188 挑战页](http://127.0.0.1:18832/junqi/duel-188.html)。远端运行时可通过 `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18832:127.0.0.1:18832 HOST` 访问。仅提供 188 页面及其同源接口，不修改共享站点和旧挑战。两局请在同一标签页完成，每局均可自行决定是否参加，浏览器会在这个端口单独保存布阵。
+
+### 190 独立双局挑战
+
+[190 的攻旗搜索](https://github.com/boyi/junqi-ai/issues/411)使用己方布阵和公开战果。只有在旗位已确定、所有可能回击都有获胜后续时，才用这项搜索接手。军旗位置有时可以根据另一座本营的交战推出，棋面仍可能显示问号。
+
+在引擎版本目录执行 `python -B -m junqi.challenge190 --summary` 校验权重。运行 `python -B -m junqi.challenge190` 启动本机 18833 端口上的独立棋手。在网站版本目录运行 `python3 -B -m deploy.private182 --version 190`。预览只提供 [190 双局对战](http://127.0.0.1:18834/junqi/duel-190.html) 和该版本的接口。
+
+两个服务都在远端时，在个人电脑运行 `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18834:127.0.0.1:18834 HOST` 并保持连接。将 HOST 替换成服务器名。两局使用同一个标签页，第一局结束后可复盘、换边和调整布阵。每局单独选择是否参加评估，试玩不计分。默认报名目录为 `~/.local/state/junqi-ai/volunteers190`。只在服务器端查看汇总，自动测试使用独立进程和临时 `JUNQI_STUDY` 目录。
