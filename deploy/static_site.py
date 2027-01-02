@@ -9,7 +9,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 def backend_request(port, body):
     """One short-lived loopback request. Do not forward cookies or caller URLs."""
-    backend = HTTPConnection("127.0.0.1", port, timeout=15)
+    # 182 may resimulate the last move on several paired formations.
+    backend = HTTPConnection("127.0.0.1", port, timeout=45 if port == 18827 else 15)
     try:
         backend.request("POST", "/api", body, {"Content-Type": "application/json"})
         response = backend.getresponse()
@@ -87,6 +88,7 @@ class GameSite(SimpleHTTPRequestHandler):
     challenge119 = False
     challenge140 = False
     challenge180 = False
+    challenge182 = False
     protocol_version = "HTTP/1.1"
     timeout = 60
     disable_nagle_algorithm = True
@@ -115,6 +117,8 @@ class GameSite(SimpleHTTPRequestHandler):
             backend_port = 18824
         elif self.challenge180 and self.path == "/junqi/180/api":
             backend_port = 18825
+        elif self.challenge182 and self.path == "/junqi/182/api":
+            backend_port = 18827
         else:
             return self.send_error(404)
         address, port = self.connection.getsockname()[:2]
@@ -169,11 +173,13 @@ if __name__ == "__main__":
     parser.add_argument("--challenge-119", action="store_true")
     parser.add_argument("--challenge-140", action="store_true")
     parser.add_argument("--challenge-180", action="store_true")
+    parser.add_argument("--challenge-182", action="store_true")
     args = parser.parse_args()
     GameSite.challenge114 = args.challenge_114
     GameSite.challenge119 = args.challenge_119
     GameSite.challenge140 = args.challenge_140
     GameSite.challenge180 = args.challenge_180
+    GameSite.challenge182 = args.challenge_182
     handler = partial(GameSite, directory=args.directory)
     with ThreadingHTTPServer((args.bind, args.port), handler) as site:
         site.serve_forever()
