@@ -100,6 +100,7 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
     assert private182.VERSIONS == {
         "182": (private182.Preview, 18828),
         "184": (private182.Preview184, 18830),
+        "188": (private182.Preview188, 18832),
     }
     calls = []
 
@@ -108,17 +109,19 @@ def test_preview_versions_do_not_share_routes(monkeypatch):
         return 200, b"{}"
 
     monkeypatch.setattr(static_site, "forward", forward)
-    for current, other in (("182", "184"), ("184", "182")):
+    for current in private182.VERSIONS:
         handler = private182.VERSIONS[current][0]
         page, api = f"/junqi/duel-{current}.html", f"/junqi/{current}/api"
         with running(handler) as request:
             assert request("GET", "/")[1]["Location"] == page
             assert request("GET", page)[0] == request("HEAD", page)[0] == 200
-            assert request("GET", f"/junqi/duel-{other}.html")[0] == 404
-            assert request("POST", f"/junqi/{other}/api")[0] == 404
+            for other in private182.VERSIONS.keys() - {current}:
+                assert request("GET", f"/junqi/duel-{other}.html")[0] == 404
+                assert request("POST", f"/junqi/{other}/api")[0] == 404
             assert request("POST", "/junqi/api")[0] == 404
             assert request("POST", api, Origin="http://example.invalid")[0] == 403
             assert request("POST", api)[0] == 200
     with running(static_site.GameSite) as request:
         assert request("POST", "/junqi/184/api")[0] == 404
-    assert calls == [18827, 18829]
+        assert request("POST", "/junqi/188/api")[0] == 404
+    assert calls == [18827, 18829, 18831]

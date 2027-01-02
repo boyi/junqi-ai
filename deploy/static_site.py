@@ -9,8 +9,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 def backend_request(port, body):
     """One short-lived loopback request. Do not forward cookies or caller URLs."""
-    # The two private challenges may resimulate multiple branches.
-    backend = HTTPConnection("127.0.0.1", port, timeout=45 if port in (18827, 18829) else 15)
+    # The private challenges may resimulate multiple branches.
+    backend = HTTPConnection("127.0.0.1", port, timeout=45 if port in (18827, 18829, 18831) else 15)
     try:
         backend.request("POST", "/api", body, {"Content-Type": "application/json"})
         response = backend.getresponse()

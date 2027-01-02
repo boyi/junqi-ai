@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { JSDOM } = require("jsdom");
 
-const versions = ["114", "119", "140", "180", "182", "184"];
+const versions = ["114", "119", "140", "180", "182", "184", "188"];
 const html = readFileSync("junqi/web/index.html", "utf8");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -570,7 +570,7 @@ for (const version of versions) {
     assert.equal(store.length, 0);
     const old = "b".repeat(32);
     store.setItem("junqi-volunteer", old);
-    const other = version === "184" ? "182" : version === "119" ? "114" : "119";
+    const other = { "188": "184", "184": "182", "119": "114" }[version] ?? "119";
     store.setItem("junqi-volunteer-" + other, old);
     el("join").click();
     assert.equal(requests[0].data.volunteer, true);
