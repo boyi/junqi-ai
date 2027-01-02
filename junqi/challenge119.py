@@ -21,6 +21,11 @@ def load(root=ROOT):
 
 def load_choice(root, tag, manifest_name):
     manifest, digest, blobs = challenge114.verified(root, tag, FILES, manifest_name)
+    return manifest, PlannedTrial(choice_player(blobs, tag), digest)
+
+
+def choice_player(blobs, tag):
+    """Construct from the exact weights checked by the challenge loader."""
     with TemporaryDirectory() as folder:
         args = []
         for name in challenge114.FILES:
@@ -31,7 +36,7 @@ def load_choice(root, tag, manifest_name):
     if player.nets[2] or player.retry:
         raise ValueError(f"unexpected {tag} policy")
     human.engine_version()
-    return manifest, PlannedTrial(player, digest)
+    return player
 
 
 def reverse(event):

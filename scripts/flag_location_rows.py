@@ -7,6 +7,7 @@ from pathlib import Path
 from junqi.envs.game import Memory, private_setup
 from junqi.models import flag_cover
 from junqi.models import headquarters as hq
+from junqi.models.flag_signal import swap
 from junqi.search.guard import entrances
 from scripts import lineup_fit, save_trial
 from scripts import reexposure_games as games
@@ -29,12 +30,6 @@ def probe(g):
             yield t, v, (a, b)
             return
         mem.push(e)
-
-
-def swap(b):
-    other = list(b)
-    other[1], other[3] = other[3], other[1]
-    return other
 
 
 def extract(g):

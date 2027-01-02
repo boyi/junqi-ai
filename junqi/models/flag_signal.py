@@ -1,15 +1,40 @@
 """Infer flag position by rescoring observed replies in paired, sampled worlds."""
 
 from math import log
+from random import Random
 
 import torch
 
 from junqi.envs.game import Memory, private_setup, rotate
 from junqi.models import headquarters as hq
 from junqi.models.policy import encode
+from junqi.search.evidence import Evidence
 from junqi.search.paired_reply import check
-from scripts.flag_location_rows import swap
-from scripts.route_variants import draws, public
+from junqi.search.sampling import Sampler, opening
+from junqi.search.tree import Simulation
+
+
+def public(v):
+    # Drop the friendly rank appended to each private history entry.
+    return [list(e[:4] + e[5:]) for e in v.history]
+
+
+def draws(view, n, seed):
+    rng = Random(seed)
+    sampler = Sampler(Evidence(view.history, stable_sampling=True), [[1] * 12] * 25)
+    for _ in range(n):
+        b = opening(view)
+        for cell, rank in sampler.draw(rng).items():
+            b[cell] = -rank
+        if Simulation(b, view.history).decision() != view:
+            raise ValueError("different public prefix")
+        yield b
+
+
+def swap(b):
+    other = list(b)
+    other[1], other[3] = other[3], other[1]
+    return other
 
 
 def hypotheses(v, samples):

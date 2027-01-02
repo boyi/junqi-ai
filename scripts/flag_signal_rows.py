@@ -8,11 +8,11 @@ from pathlib import Path
 import torch
 
 from junqi.envs.game import Memory, private_setup
-from junqi.models import flag_cover
+from junqi.models import flag_cover, flag_signal
 from junqi.models import headquarters as hq
 from junqi.training.branches import finish
 from scripts import flag_location_rows as data
-from scripts import flag_signal, hq_model, hq_rows
+from scripts import hq_model, hq_rows
 from scripts.branch_audit import unchanged
 
 
