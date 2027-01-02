@@ -35,6 +35,8 @@ ASSIGN = ("179",)
 ENCIRCLE = ("180",)
 MINE_GUARD = ("181",)
 UNBLOCK = ("182",)
+PREVENT = ("184",)
+PREVENT_CONFIRM = ("184b",)
 LATER = tuple((str(n),) for n in range(160, 164))
 
 
@@ -71,6 +73,8 @@ def jobs(group=TEST):
         ENCIRCLE,
         MINE_GUARD,
         UNBLOCK,
+        PREVENT,
+        PREVENT_CONFIRM,
     ):
         raise ValueError("unknown cohort")
     margin_games.layouts(
@@ -95,6 +99,8 @@ def jobs(group=TEST):
         ENCIRCLE,
         MINE_GUARD,
         UNBLOCK,
+        PREVENT,
+        PREVENT_CONFIRM,
     )
     for g, n, b, f in schedule(group):
         if any(bucket(h) != 9 for h in (b[30:], flip(b)[30:])):
