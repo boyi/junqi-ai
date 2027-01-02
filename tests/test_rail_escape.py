@@ -11,9 +11,10 @@ import torch
 from junqi import challenge191
 from junqi.envs.game import private_setup, reconstruct, rotate
 from junqi.models.flag_signal import draws
-from junqi.search import intercept
+from junqi.search import encircle, intercept
 from junqi.search import rail_escape as rail
 from junqi.search.advance140 import Promise, State
+from junqi.search.rescue import Defence
 from scripts import cross193, route_check
 from scripts.branch_audit import unchanged
 
@@ -126,3 +127,41 @@ def test_expiring_defence_can_be_extended(player):
     assert old == (33, 31)
     move, next_plan = player.step(*args, line, first)
     assert move == (47, 52) and next_plan == rail.Cover(State(), v, move, 1)
+
+
+def test_final_reply_uses_rail_turn_constraint(player, monkeypatch):
+    """Inject a valid expiring plan on game 3, without changing its public history."""
+    b, f = list(cross193.schedule())[2][2:]
+    h = FIXTURES["3"]
+    own = private_setup(b, 0)
+    v = reconstruct(own, 0, f, h)
+    root = reconstruct(own, 0, f, h[:-2])
+    m = tuple(h[-2][1:3])
+    assert intercept.holds(Defence(root), [m], 2) == {m}
+    pending = rail.Cover(State(), root, m, 1)
+    d = Defence(v)
+    precise = intercept.holds(d, v.actions, 1)
+    legacy = d.check(v.actions, 1, True)
+    assert precise - legacy == {(5, 0)}
+    reply = (5, 0)
+
+    # Control the proposal below the mine defender. Leave its actual
+    # continuation, rail check and all subsequent layers in place.
+    def propose(self, own, seat, first, events, pending=None):
+        return rotate(reply, seat), State()
+
+    calls = []
+    holds = intercept.holds
+
+    def record(defence, moves, depth):
+        calls.append((defence.v, tuple(moves), depth))
+        return holds(defence, moves, depth)
+
+    monkeypatch.setattr(encircle.Player, "step", propose)
+    monkeypatch.setattr(intercept, "holds", record)
+    for army in (b, *draws(v, 4, 19488)):
+        for args in unchanged(v, army, f, h):
+            calls.clear()
+            a, _ = player.step(*args, pending)
+            assert (v, (reply,), 1) in calls
+            assert rotate(a, args[1]) == reply
