@@ -9,6 +9,7 @@ pub type Plan = Vec<(Vec<Step>, Action)>;
 struct Search {
     remaining: usize,
     restrict_turns: bool,
+    encircle: bool,
     path: Vec<Step>,
     plan: Plan,
 }
@@ -26,7 +27,7 @@ fn event(p: &Position, (i, j): Action, q: &Position) -> Step {
     (i, j, result)
 }
 
-fn choices(p: &Position, depth: usize, preferred: Option<Action>) -> Vec<Action> {
+fn choices(p: &Position, depth: usize, preferred: Option<Action>, encircle: bool) -> Vec<Action> {
     let mut moves = p.moves(0);
     let flag = p.flag();
     if let Some(f) = flag {
@@ -43,6 +44,27 @@ fn choices(p: &Position, depth: usize, preferred: Option<Action>) -> Vec<Action>
             None => DISTANCE[0][k][j].min(DISTANCE[1][k][j]),
         }
     };
+    if encircle {
+        // If the last defender traded itself away, it is still our turn.
+        // We must actually make a legal move. Losing our last mover on it
+        // is fine: blockade of the opponent is adjudicated first.
+        if p.mobiles() == 0 {
+            moves.truncate(1);
+            return moves;
+        }
+        // Search flag approaches early without excluding distant moves,
+        // such as making room on a railway or attacking the last defender.
+        moves.sort_unstable_by_key(|&m| {
+            (
+                Some(m) != preferred,
+                usize::from(distance(m)) >= depth,
+                p.board[m.1] == 0,
+                distance(m),
+                m,
+            )
+        });
+        return moves;
+    }
     // Prune only our choices. A missed route is unknown, never a loss.
     moves.retain(|&m| usize::from(distance(m)) < depth);
     moves.sort_unstable_by_key(|&m| (Some(m) != preferred, distance(m), p.board[m.1] != 0, m));
@@ -116,13 +138,31 @@ impl Search {
                 return false;
             }
             self.path.push(event(p, reply, r));
-            let ok = choices(r, depth, None)
+            let ok = choices(r, depth, None, self.encircle)
                 .into_iter()
                 .any(|m| self.prove(r, m, depth));
             self.path.pop();
             ok
         })
     }
+}
+
+fn root(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    depth: usize,
+    preferred: Action,
+    budget: usize,
+) -> Result<Position, &'static str> {
+    if !(1..=5).contains(&depth) || budget > 100_000 {
+        return Err("invalid depth or budget");
+    }
+    let p = Position::new(board, ranks, quiet)?;
+    if !p.moves(0).contains(&preferred) {
+        return Err("illegal preferred move");
+    }
+    Ok(p)
 }
 
 pub fn search(
@@ -134,23 +174,41 @@ pub fn search(
     budget: usize,
     restrict_turns: bool,
 ) -> Result<(Plan, usize), &'static str> {
-    if !(1..=5).contains(&depth) || budget > 100_000 {
-        return Err("invalid depth or budget");
-    }
-    let p = Position::new(board, ranks, quiet)?;
-    if !p.moves(0).contains(&preferred) {
-        return Err("illegal preferred move");
-    }
+    let p = root(board, ranks, quiet, depth, preferred, budget)?;
+    Ok(find(&p, depth, preferred, budget, restrict_turns, false))
+}
+
+pub fn encircle(
+    board: Board,
+    ranks: [u16; 60],
+    quiet: usize,
+    depth: usize,
+    preferred: Action,
+    budget: usize,
+) -> Result<(Plan, usize), &'static str> {
+    let p = root(board, ranks, quiet, depth, preferred, budget)?;
+    Ok(find(&p, depth, preferred, budget, true, true))
+}
+
+fn find(
+    p: &Position,
+    depth: usize,
+    preferred: Action,
+    budget: usize,
+    restrict_turns: bool,
+    encircle: bool,
+) -> (Plan, usize) {
     let mut s = Search {
         remaining: budget,
+        encircle,
         restrict_turns,
         path: Vec::new(),
         plan: Vec::new(),
     };
-    for action in choices(&p, depth, Some(preferred)) {
-        if s.remaining == 0 || s.prove(&p, action, depth) {
+    for action in choices(p, depth, Some(preferred), encircle) {
+        if s.remaining == 0 || s.prove(p, action, depth) {
             break;
         }
     }
-    Ok((s.plan, budget - s.remaining))
+    (s.plan, budget - s.remaining)
 }
