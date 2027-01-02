@@ -137,7 +137,15 @@ def test_confirm_veto_budget_and_plan(monkeypatch, base):
     assert yes.step(*args)[0] == new
     monkeypatch.setattr(p.mine_guard, "coverage_status", lambda *args: None)
     assert p.propose(base.actor, None, v, old) is None
-    monkeypatch.setattr(p, "score", lambda *args: float("nan"))
+
+
+@pytest.mark.parametrize("source", ["score", "replay"])
+def test_reject_nonfinite_estimate(monkeypatch, base, source):
+    v, old, _, _ = example(CASES[0])
+    monkeypatch.setattr(p, "score", lambda *args: 0.25)
+    monkeypatch.setattr(p, "replay", lambda *args: 0.25)
+    assert p.propose(base.actor, None, v, old) is not None
+    monkeypatch.setattr(p, source, lambda *args: float("nan"))
     assert p.propose(base.actor, None, v, old) is None
 
 
