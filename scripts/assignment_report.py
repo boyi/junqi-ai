@@ -32,9 +32,12 @@ def reply(own, f, line, k, reserve, extra):
     """Classify the first reply on the branch with more targets."""
     if k + 1 >= len(line):
         return "end"
-    _, src, dest, *_ = line[k + 1]
+    _, src, dest, outcome, *_ = line[k + 1]
     if dest == reserve:
         return "hit" if src in extra else "third"
+    # A quiet move onto a vacated square is not an attack on the lost piece.
+    if src in extra and outcome in (2, 3):
+        return "destroyed"
     if len(line) == k + 2:
         return "end"
     v = reconstruct(own, 0, f, line[: k + 2])

@@ -210,16 +210,22 @@ def test_report_tracks_reserve_and_rejects_corruption(uniform, monkeypatch):
 def test_distinguishes_an_escape_from_a_third_party_hit(monkeypatch):
     own = [0] * 60
 
-    def classify(src, dest, actions):
+    def classify(src, dest, actions, outcome=0):
         monkeypatch.setattr(
             report, "reconstruct", lambda *_: SimpleNamespace(actions=actions)
         )
-        return report.reply(own, 0, [None, [1, src, dest], [0, 35, 20]], 0, 35, {20})
+        return report.reply(
+            own, 0, [None, [1, src, dest, outcome, -1, -1], [0, 35, 20]], 0, 35, {20}
+        )
 
-    assert classify(20, 35, []) == "hit"
-    assert classify(21, 35, []) == "third"
+    assert classify(20, 35, [], 3) == "hit"
+    assert classify(21, 35, [], 3) == "third"
     assert classify(20, 15, [(35, 15)]) == "moved"
     assert classify(20, 15, []) == "escaped"
+    assert classify(20, 15, [(35, 15)], 1) == "moved"
+    assert classify(20, 15, [], 2) == "destroyed"
+    assert classify(20, 15, [(35, 15)], 3) == "destroyed"
+    assert classify(20, 15, [], 3) == "destroyed"
     assert classify(21, 25, []) == "cut"
     assert classify(21, 22, [(35, 20)]) == "used"
 
